@@ -10,7 +10,7 @@ import requests
 import streamlit as st
 
 
-COLUNAS = "card_id,titulo_card,url_card,fase,fields_json,phases_history_json,criado_em,atualizado_pipefy_em"
+COLUNAS = "card_id,titulo_card,url_card,fase,fields_json,phases_history_json,criado_em,atualizado_pipefy_em,ativo_no_pipefy"
 TAMANHO_PAGINA = 1000
 
 
@@ -65,6 +65,7 @@ def buscar_cards_pipefy(token=None, pipe_id=None):
                     "cursor": None,
                     "node": {
                         "id": registro["card_id"],
+                        "ativo_no_pipefy": registro.get("ativo_no_pipefy") is not False,
                         "title": registro.get("titulo_card"),
                         "url": registro.get("url_card"),
                         "created_at": registro.get("criado_em"),
