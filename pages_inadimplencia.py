@@ -156,6 +156,7 @@ def preparar_dados_cards(cards, mes, ano):
 
         dados_cards.append({
             "Card": node["title"],
+            "Ativo no Pipefy": node.get("ativo_no_pipefy") is not False,
             "URL": node.get("url"),
             "Fase atual": fase_atual,
             "Status": status,
@@ -398,7 +399,7 @@ def exibir_inadimplencia():
 
     cards = buscar_cards_pipefy(token, pipe_id)
 
-    st.caption(f"Cards carregados do Pipefy: {len(cards)}")
+    st.caption(f"Registros carregados do Supabase: {len(cards)}")
 
     # Mantém a data de vencimento como referência do período.
     df_total = preparar_dados_cards(cards, mes, ano)
@@ -407,31 +408,31 @@ def exibir_inadimplencia():
         st.warning("Nenhum card encontrado para o mês selecionado.")
         return
 
-    # O histórico permanece no Pipefy, mas a fase abaixo não entra nos cálculos.
-    df = df_total[
-        df_total["Fase atual"] != FASE_CHURN_AVISO_PREVIO
-    ].copy()
+    # Preserva o historico, mas exclui cards inativos dos indicadores.
+    df_ativos = df_total[df_total["Ativo no Pipefy"]].copy()
+    df = df_ativos[df_ativos["Fase atual"] != FASE_CHURN_AVISO_PREVIO].copy()
 
-    total_cards = len(df_total)
+    total_cards = len(df_ativos)
     cards_contabilizados = len(df)
     cards_aviso_previo = total_cards - cards_contabilizados
+    cards_excluidos = len(df_total) - total_cards
 
     st.subheader("Visão geral dos cards")
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
 
     with col1:
         st.metric("Total de cards", total_cards)
-
     with col2:
         st.metric("Cards contabilizados", cards_contabilizados)
-
     with col3:
         st.metric("Churn - Aviso prévio não pago", cards_aviso_previo)
+    with col4:
+        st.metric("Cards inativos", cards_excluidos)
 
-    st.caption("Referência: data de vencimento no mês selecionado.")
+    st.caption("Referência: data de vencimento no mês selecionado. Cards inativos permanecem no histórico do Supabase.")
 
     if df.empty:
-        st.info("Todos os cards do período estão na fase de aviso prévio não pago; não há cards contabilizados nos demais indicadores.")
+        st.info("Não há cards válidos para os demais indicadores neste período.")
         return
 
     st.divider()
