@@ -48,8 +48,8 @@ def _barras(df, eixo, ordem, campos, nomes, titulo):
     st.markdown(f'**{titulo}**')
     camadas = []
     for nome, deslocamento in zip(nomes, [-19, 19]):
-        grupo = base.transform_filter(alt.datum.Tipo == nome).encode(xOffset=alt.value(deslocamento))
-        camadas.extend([grupo.mark_bar(size=32), grupo.mark_text(dy=-7).encode(text='Cards:Q', color=alt.value('#D1D5DB'))])
+        grupo = base.transform_filter(alt.datum.Tipo == nome)
+        camadas.extend([grupo.mark_bar(size=32, xOffset=deslocamento), grupo.mark_text(dy=-7, xOffset=deslocamento).encode(text='Cards:Q', color=alt.value('#D1D5DB'))])
     st.altair_chart(alt.layer(*camadas).properties(height=220), use_container_width=True)
 
 
