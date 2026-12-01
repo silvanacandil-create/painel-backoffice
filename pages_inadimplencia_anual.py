@@ -176,7 +176,7 @@ def exibir_comparativo_mensal(df):
     resumo["Taxa reversão ticket"] = (
         resumo["Ticket_revertido"] / resumo["Ticket_total"] * 100
     ).fillna(0).round(1).astype(str) + "%"
-    resumo["Média dias p/ pagar"] = resumo["Media_dias_para_pagar"].fillna(0).round(1)
+    resumo["Média dias p/ pagar"] = resumo["Media_dias_para_pagar"].apply(lambda v: f"{v:.1f}".replace(".", ",") if pd.notna(v) else "—")
     resumo["Ticket total"] = resumo["Ticket_total"].apply(formatar_reais)
     resumo["Ticket revertido"] = resumo["Ticket_revertido"].apply(formatar_reais)
     resumo["Ticket pendente"] = resumo["Ticket_pendente"].apply(formatar_reais)
@@ -188,29 +188,30 @@ def exibir_comparativo_mensal(df):
     ]]
     hoje = datetime.now(ZoneInfo("America/Sao_Paulo"))
     periodos = pd.to_datetime(resumo["Mês"], format="%m/%Y")
-    elegiveis = (periodos < pd.Timestamp(hoje.year, hoje.month, 1)) & (resumo["Pendentes"] == 0)
+    mes_atual = pd.Timestamp(hoje.year, hoje.month, 1)
+    meses_completos = periodos < mes_atual
+    meses_maduros = periodos < mes_atual - pd.DateOffset(months=1)
     criterios = {
         "Total": (resumo["Total"], True),
-        "Pendentes": (resumo["Pendentes"], True),
         "Churn": (resumo["Churn"], True),
         "Taxa reversão qtd": ((resumo["Revertidos"] / resumo["Total"] * 100).round(1), False),
         "Taxa reversão ticket": ((resumo["Ticket_revertido"] / resumo["Ticket_total"].replace(0, float("nan")) * 100).round(1), False),
         "Ticket total": (resumo["Ticket_total"].round(2), True),
-        "Ticket pendente": (resumo["Ticket_pendente"].round(2), True),
         "Média dias p/ pagar": (resumo["Media_dias_para_pagar"].round(1), True),
     }
     estilos = pd.DataFrame("", index=tabela.index, columns=tabela.columns)
     for coluna, (valores, menor_melhor) in criterios.items():
+        elegiveis = meses_completos if coluna in ("Total", "Ticket total") else meses_maduros
         validos = valores[elegiveis].dropna()
         distintos = sorted(validos.unique(), reverse=not menor_melhor)
         if len(distintos) < 2:
             continue
         melhores = distintos[:min(2, len(distintos) - 1)]
         pior = distintos[-1]
-        estilos.loc[validos[validos.isin(melhores)].index, coluna] = "background-color: #183b30; color: #6ee7b7"
-        estilos.loc[validos[validos == pior].index, coluna] = "background-color: #492727; color: #fca5a5"
+        estilos.loc[validos[validos.isin(melhores)].index, coluna] = "color: #6ee7b7; font-weight: bold"
+        estilos.loc[validos[validos == pior].index, coluna] = "color: #fca5a5; font-weight: bold"
     st.dataframe(tabela.style.apply(lambda _: estilos, axis=None), use_container_width=True, hide_index=True)
-    st.caption("🟢 Dois melhores resultados distintos · 🔴 Pior resultado. Apenas meses anteriores sem pendências participam; empates recebem a mesma cor. Meses sem pendências não representam necessariamente fechamento formal.")
+    st.caption("🟢 Dois melhores resultados distintos · 🔴 Pior resultado. Total e ticket: meses completos. Churn, reversão e tempo médio: após o fim do mês seguinte ao vencimento. Empates recebem a mesma cor. Resultados podem mudar; não há fechamento formal.")
 
     st.subheader("Evolução do ticket inadimplente")
     grafico_ticket = resumo.set_index("Mês")[[
