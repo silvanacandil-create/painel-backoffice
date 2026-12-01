@@ -11,7 +11,7 @@ from pages_inadimplencia import (
     buscar_cards_pipefy, preparar_dados_cards, calcular_resumo_visual,
     calcular_perfil_inadimplentes, calcular_eficiencia_regua,
     calcular_desempenho_semanal, exibir_card_visual, variacao_mensal,
-    formatar_reais, FASE_CHURN_AVISO_PREVIO,
+    formatar_reais, FASE_CHURN_AVISO_PREVIO, exibir_evolucao_pendencias,
 )
 
 MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']
@@ -130,3 +130,5 @@ def exibir_dashboard():
         _barras(semanal,'Semana',semanal['Semana'].tolist(),['Entradas','Recuperados'],['Entradas','Recuperações'],'Entradas x recuperações')
         st.caption('Por data de criação e última entrada em Pagou (cards atualmente pagos), incluindo vencimentos de meses anteriores. Semana em curso parcial. Ticket não equivale a caixa recebido.')
         if sem_data: st.caption(f'{sem_data} card(s) em Pagou sem data válida na base completa.')
+
+    exibir_evolucao_pendencias(cards, ref.month, ref.year, versao, chave="dashboard")
