@@ -71,6 +71,8 @@ def preparar_base_indicadores(cards_serializados, ano):
 
     for card in cards_serializados:
         node = card.get("node", {})
+        if node.get("ativo_no_pipefy") is False:
+            continue
         fields = node.get("fields", [])
         data_vencimento = converter_data_brasileira(
             obter_valor_campo(fields, CAMPO_DATA_VENCIMENTO)
@@ -340,7 +342,7 @@ def exibir_indicadores_cs():
     token = st.secrets["PIPEFY_TOKEN"]
     pipe_id = st.secrets["PIPEFY_PIPE_ID"]
 
-    with st.spinner("Carregando dados do Pipefy..."):
+    with st.spinner("Carregando dados do Supabase..."):
         cards = buscar_cards_pipefy(token, pipe_id)
         df = preparar_base_indicadores(cards, ano)
 
