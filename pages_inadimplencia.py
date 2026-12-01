@@ -395,6 +395,122 @@ def exibir_eficiencia_regua(df):
     st.caption("Referência: vencimento até a entrada na fase Pagou do Pipefy, não necessariamente a data efetiva do pagamento. D+5 indica o prazo previsto de bloqueio, não confirma que houve bloqueio nem sua influência na recuperação.")
 
 
+def calcular_desempenho_semanal(cards, mes, ano):
+    import calendar
+    from datetime import date, timedelta
+    inicio = date(ano, mes, 1)
+    fim = date(ano, mes, calendar.monthrange(ano, mes)[1])
+    hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+    semanas = []
+    dia = inicio
+    while dia <= min(fim, hoje):
+        final = min(fim, dia + timedelta(days=6-dia.weekday()))
+        semanas.append({'Inicio': dia, 'Fim': final, 'Semana': f'{dia:%d/%m} a {final:%d/%m}',
+                        'Entradas': 0, 'Valor entradas': 0.0, 'Do mes': 0, 'Valor do mes': 0.0,
+                        'Anteriores': 0, 'Valor anteriores': 0.0, 'Outras origens': 0, 'Valor outras': 0.0})
+        dia = final + timedelta(days=1)
+    def data_local(valor):
+        t = pd.to_datetime(valor, errors='coerce', utc=True)
+        return None if pd.isna(t) else t.tz_convert('America/Sao_Paulo').date()
+    def semana(d):
+        return next((s for s in semanas if d and s['Inicio'] <= d <= min(s['Fim'], hoje)), None)
+    vistos = set()
+    sem_data = 0
+    for card in cards:
+        n = card['node']
+        fase = (n.get('current_phase') or {}).get('name')
+        if n.get('ativo_no_pipefy') is False or fase == FASE_CHURN_AVISO_PREVIO or n['id'] in vistos:
+            continue
+        vistos.add(n['id'])
+        fields = n.get('fields') or []
+        valor = converter_valor_brasileiro(obter_valor_campo(fields, CAMPO_VALOR_TICKET))
+        valor = float(valor) if valor is not None and pd.notna(valor) else 0.0
+        s = semana(data_local(n.get('created_at')))
+        if s is not None:
+            s['Entradas'] += 1
+            s['Valor entradas'] += valor
+        if fase != FASE_PAGOU:
+            continue
+        datas = [data_local(h.get('lastTimeIn') or h.get('firstTimeIn')) for h in n.get('phases_history') or [] if (h.get('phase') or {}).get('name') == FASE_PAGOU]
+        datas = [d for d in datas if d is not None]
+        if not datas:
+            sem_data += 1
+            continue
+        s = semana(max(datas))
+        if s is None:
+            continue
+        venc = converter_data_brasileira(obter_valor_campo(fields, CAMPO_DATA_VENCIMENTO))
+        origem = (venc.year, venc.month) if venc else None
+        if origem == (ano, mes):
+            q, v = 'Do mes', 'Valor do mes'
+        elif origem and origem < (ano, mes):
+            q, v = 'Anteriores', 'Valor anteriores'
+        else:
+            q, v = 'Outras origens', 'Valor outras'
+        s[q] += 1
+        s[v] += valor
+    df = pd.DataFrame(semanas)
+    if not df.empty:
+        df['Recuperados'] = df['Do mes'] + df['Anteriores'] + df['Outras origens']
+        df['Valor recuperado'] = df['Valor do mes'] + df['Valor anteriores'] + df['Valor outras']
+    return df, sem_data
+
+
+def exibir_desempenho_semanal(cards, mes, ano):
+    import altair as alt
+    st.subheader('Desempenho semanal da cobrança')
+    df, sem_data = calcular_desempenho_semanal(cards, mes, ano)
+    if df.empty:
+        st.info('Não há semanas decorridas neste mês.')
+        return
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        exibir_card_visual('Novas entradas', int(df['Entradas'].sum()), 'azul')
+    with c2:
+        exibir_card_visual('Cards recuperados', int(df['Recuperados'].sum()), 'verde')
+    with c3:
+        exibir_card_visual('Ticket recuperado', formatar_reais(df['Valor recuperado'].sum()), 'verde')
+    modo = st.radio('Exibir desempenho por', ['Quantidade', 'Valor (R$)'], horizontal=True, key='semanal_modo')
+    dinheiro = modo == 'Valor (R$)'
+    ordem = df['Semana'].tolist()
+    def grafico(campos, nomes, cores, empilhado):
+        dados = df[['Semana'] + campos].rename(columns=dict(zip(campos, nomes))).melt('Semana', var_name='Tipo', value_name='Total')
+        dados['Rotulo'] = dados['Total'].map(formatar_reais if dinheiro else lambda x: str(int(x)))
+        base = alt.Chart(dados).encode(x=alt.X('Semana:N', sort=ordem, axis=alt.Axis(title=None, labelAngle=0)), y=alt.Y('Total:Q', title='R$' if dinheiro else 'Cards', stack='zero' if empilhado else None), color=alt.Color('Tipo:N', scale=alt.Scale(domain=nomes, range=cores), legend=alt.Legend(title=None, orient='bottom')), tooltip=['Semana:N', 'Tipo:N', 'Rotulo:N'])
+        if not empilhado:
+            base = base.encode(xOffset=alt.XOffset('Tipo:N', sort=nomes))
+        barras = base.mark_bar()
+        if empilhado:
+            totais = dados.groupby('Semana', as_index=False)['Total'].sum()
+            totais['Rotulo'] = totais['Total'].map(formatar_reais if dinheiro else lambda x: str(int(x)))
+            texto = alt.Chart(totais).mark_text(dy=-7, color='#D1D5DB').encode(x=alt.X('Semana:N', sort=ordem), y='Total:Q', text='Rotulo:N')
+        else:
+            texto = base.mark_text(dy=-7).encode(text='Rotulo:N', color=alt.value('#D1D5DB'))
+        st.altair_chart((barras + texto).properties(height=260), use_container_width=True)
+    st.markdown('**Entradas x recuperações**')
+    grafico(['Valor entradas', 'Valor recuperado'] if dinheiro else ['Entradas', 'Recuperados'], ['Entradas', 'Recuperações'], ['#60A5FA', '#34D399'], False)
+    st.markdown('**Origem das recuperações**')
+    campos = ['Valor do mes', 'Valor anteriores'] if dinheiro else ['Do mes', 'Anteriores']
+    nomes = ['Do próprio mês', 'Meses anteriores']
+    cores = ['#34D399', '#60A5FA']
+    if df['Outras origens'].sum():
+        campos.append('Valor outras' if dinheiro else 'Outras origens')
+        nomes.append('Origem futura ou ausente')
+        cores.append('#D4A96A')
+    grafico(campos, nomes, cores, True)
+    tabela = df[['Semana', 'Entradas', 'Do mes', 'Anteriores', 'Outras origens', 'Recuperados', 'Valor entradas', 'Valor recuperado']].copy()
+    tabela.loc[len(tabela)] = ['Total'] + [tabela[c].sum() for c in tabela.columns[1:]]
+    for c in ['Valor entradas', 'Valor recuperado']:
+        tabela[c] = tabela[c].map(formatar_reais)
+    tabela = tabela.rename(columns={'Do mes': 'Do próprio mês', 'Anteriores': 'Meses anteriores'})
+    if not df['Outras origens'].sum():
+        tabela = tabela.drop(columns='Outras origens')
+    st.dataframe(tabela, hide_index=True, use_container_width=True)
+    st.caption('Referência: criação do card e última entrada na fase Pagou, em horário de Brasília. Considera cards ativos, exclui aviso prévio não pago e usa o ticket atual. Recuperações são de cards atualmente em Pagou; resultados históricos podem mudar com reaberturas. Semana em curso é parcial. Não representa saldo de pendências nem caixa efetivamente recebido.')
+    if sem_data:
+        st.caption(f'{sem_data} card(s) em Pagou sem data válida na base completa, fora das recuperações semanais.')
+
+
 def exibir_metricas_faixa_vencimento(df):
     st.subheader("Tempo médio de pagamento por faixa de vencimento")
 
@@ -609,6 +725,7 @@ def exibir_inadimplencia():
 
     if df_total.empty:
         st.warning("Nenhum card encontrado para o mês selecionado.")
+        exibir_desempenho_semanal(cards, mes, ano)
         return
 
     # O histórico permanece no Pipefy, mas a fase abaixo não entra nos cálculos.
@@ -636,6 +753,7 @@ def exibir_inadimplencia():
 
     if df.empty:
         st.info("Todos os cards do período estão na fase de aviso prévio não pago; não há cards contabilizados nos demais indicadores.")
+        exibir_desempenho_semanal(cards, mes, ano)
         return
 
     mes_anterior = mes - 1 if mes > 1 else 12
@@ -649,6 +767,7 @@ def exibir_inadimplencia():
     exibir_metricas_gerais(df, df_anterior)
     exibir_perfil_inadimplentes(cards, mes, ano)
     exibir_eficiencia_regua(df)
+    exibir_desempenho_semanal(cards, mes, ano)
 
     exibir_metricas_faixa_vencimento(df)
 
