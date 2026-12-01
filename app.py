@@ -276,7 +276,7 @@ def atualizar_painel(completa=False, confirmar_ids=None):
     st.session_state.ultima_atualizacao = datetime.now(FUSO_HORARIO)
     return True
 
-col_atualizar, col_completa, col_horario = st.columns([1, 1, 3])
+col_atualizar, col_horario, col_completa = st.columns([1, 2.7, 1], vertical_alignment="center")
 with col_atualizar:
     if st.button("🔄 Atualizar agora"):
         if atualizar_painel():
