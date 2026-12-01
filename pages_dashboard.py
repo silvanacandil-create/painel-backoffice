@@ -44,7 +44,7 @@ def _rosca(titulo, nomes, valores, centro, legenda, dinheiro=False):
 
 def _barras(df, eixo, ordem, campos, nomes, titulo):
     dados = df[[eixo]+campos].rename(columns=dict(zip(campos, nomes))).melt(eixo, var_name='Tipo', value_name='Cards')
-    base = alt.Chart(dados).encode(x=alt.X(f'{eixo}:N', sort=ordem, axis=alt.Axis(title=None,labelAngle=0)), xOffset=alt.XOffset('Tipo:N', sort=nomes), y=alt.Y('Cards:Q', title=None, scale=alt.Scale(zero=True)), color=alt.Color('Tipo:N', scale=alt.Scale(domain=nomes,range=['#60A5FA','#34D399']), legend=alt.Legend(title=None,orient='bottom')), tooltip=[f'{eixo}:N','Tipo:N','Cards:Q'])
+    base = alt.Chart(dados).encode(x=alt.X(f'{eixo}:N', sort=ordem, axis=alt.Axis(title=None,labelAngle=0)), xOffset=alt.XOffset('Tipo:N', sort=nomes, scale=alt.Scale(range=[-38, 38], paddingInner=0, paddingOuter=0)), y=alt.Y('Cards:Q', title=None, scale=alt.Scale(zero=True)), color=alt.Color('Tipo:N', scale=alt.Scale(domain=nomes,range=['#60A5FA','#34D399']), legend=alt.Legend(title=None,orient='bottom')), tooltip=[f'{eixo}:N','Tipo:N','Cards:Q'])
     st.markdown(f'**{titulo}**')
     st.altair_chart((base.mark_bar(size=32)+base.mark_text(dy=-7).encode(text='Cards:Q',color=alt.value('#D1D5DB'))).properties(height=220),use_container_width=True)
 
