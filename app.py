@@ -239,7 +239,8 @@ st.sidebar.markdown(
     }
     [data-testid="stSidebar"] h1 {
         font-size: 1.4rem;
-        padding: 0;
+        line-height: 1.35;
+        padding: 0 0 0.45rem 0;
         margin: 0;
     }
     [data-testid="stSidebar"] button {
@@ -250,7 +251,7 @@ st.sidebar.markdown(
         font-size: 0.875rem;
     }
     [data-testid="stSidebar"] hr {
-        margin: 0.4rem 0;
+        margin: 0.65rem 0 0.8rem;
     }
     [data-testid="stSidebar"] button[kind="primary"] {
         background-color: #193D32;
