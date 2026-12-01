@@ -228,14 +228,57 @@ if "mes_offset" not in st.session_state:
     st.session_state.mes_offset = 0
 
 
-st.sidebar.title("Menu")
-
-st.sidebar.caption(
-    f"Usuário: {st.session_state.usuario_logado}"
+st.sidebar.markdown(
+    """<style>
+    [data-testid="stSidebar"] button[kind="primary"] {
+        background-color: #193D32;
+        border-color: #34D399;
+        color: #6EE7B7;
+    }
+    [data-testid="stSidebar"] button[kind="primary"] p {
+        color: #6EE7B7;
+    }
+    </style>""",
+    unsafe_allow_html=True,
 )
+st.sidebar.title("📊 Backoffice")
+st.sidebar.caption("Gestão e inteligência financeira")
+st.sidebar.divider()
+
+if "pagina_backoffice" not in st.session_state:
+    st.session_state.pagina_backoffice = "Dashboard"
+
+
+def selecionar_pagina(nome):
+    st.session_state.pagina_backoffice = nome
+
+
+def botao_menu(rotulo, destino):
+    st.sidebar.button(
+        rotulo,
+        key=f"menu_{destino}",
+        type="primary" if st.session_state.pagina_backoffice == destino else "secondary",
+        use_container_width=True,
+        on_click=selecionar_pagina,
+        args=(destino,),
+    )
+
+
+st.sidebar.caption("VISÃO EXECUTIVA")
+botao_menu("📊 Dashboard", "Dashboard")
+st.sidebar.divider()
+st.sidebar.caption("FINANCEIRO")
+botao_menu("💰 Fluxo de Caixa", "Fluxo de Caixa")
+st.sidebar.divider()
+st.sidebar.caption("INADIMPLÊNCIA")
+botao_menu("📅 Visão Mensal", "Inadimplência Mensal")
+botao_menu("📈 Visão Anual", "Inadimplência Anual")
+botao_menu("👥 Indicadores para CS", "Indicadores para CS")
+st.sidebar.divider()
+st.sidebar.caption(f"Usuário: {st.session_state.usuario_logado}")
 
 if st.sidebar.button(
-    "Sair",
+    "🚪 Sair",
     use_container_width=True,
 ):
     controlador_cookies.remove(
@@ -248,17 +291,7 @@ if st.sidebar.button(
     time.sleep(0.5)
     st.rerun()
 
-
-pagina = st.sidebar.radio(
-    "Escolha uma opção:",
-    [
-        "Dashboard",
-        "Fluxo de Caixa",
-        "Inadimplência Mensal",
-        "Inadimplência Anual",
-        "Indicadores para CS",
-    ],
-)
+pagina = st.session_state.pagina_backoffice
 
 
 st.title("📊 Painel Backoffice")
