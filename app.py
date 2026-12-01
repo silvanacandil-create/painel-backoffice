@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from streamlit_cookies_controller import CookieController
 
+from pages_dashboard import exibir_dashboard
 from pages_fluxo_caixa import render
 from pages_inadimplencia import exibir_inadimplencia
 from pages_inadimplencia_anual import exibir_inadimplencia_anual
@@ -368,8 +369,7 @@ if st.session_state.get("conferir_ausentes"):
 
 
 if pagina == "Dashboard":
-    st.header("Dashboard")
-    st.write("Painel geral do Backoffice.")
+    exibir_dashboard()
 
 elif pagina == "Fluxo de Caixa":
     render()
