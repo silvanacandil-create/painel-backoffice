@@ -309,6 +309,7 @@ if st.sidebar.button(
 
     st.session_state.autenticado = False
     st.session_state.usuario_logado = None
+    st.session_state.modo_apresentacao = False
 
     time.sleep(0.5)
     st.rerun()
@@ -316,7 +317,32 @@ if st.sidebar.button(
 pagina = st.session_state.pagina_backoffice
 
 
-st.title("📊 Painel Backoffice")
+if "modo_apresentacao" not in st.session_state:
+    st.session_state.modo_apresentacao = False
+
+
+def alternar_apresentacao():
+    st.session_state.modo_apresentacao = not st.session_state.modo_apresentacao
+
+
+apresentando = st.session_state.modo_apresentacao
+if apresentando:
+    st.markdown("""<style>
+    [data-testid="stSidebar"],
+    [data-testid="stSidebarCollapsedControl"],
+    [data-testid="collapsedControl"] {display: none !important;}
+    </style>""", unsafe_allow_html=True)
+
+col_titulo, col_apresentacao = st.columns([4, 1], vertical_alignment="center")
+with col_titulo:
+    st.title("📊 Painel Backoffice")
+with col_apresentacao:
+    st.button(
+        "Sair da apresentação" if apresentando else "⛶ Apresentar",
+        key="alternar_modo_apresentacao",
+        on_click=alternar_apresentacao,
+        use_container_width=True,
+    )
 
 def atualizar_painel(completa=False, confirmar_ids=None):
     with st.spinner("Executando atualização pelo GitHub Actions..."):
@@ -331,41 +357,42 @@ def atualizar_painel(completa=False, confirmar_ids=None):
     st.session_state.ultima_atualizacao = datetime.now(FUSO_HORARIO)
     return True
 
-col_atualizar, col_horario, col_completa = st.columns([1, 2.7, 1], vertical_alignment="center")
-with col_atualizar:
-    if st.button("🔄 Atualizar agora"):
-        if atualizar_painel():
-            st.session_state.mensagem_sincronizacao = True
-            st.rerun()
-with col_completa:
-    if st.button("🔄 Atualização completa"):
-        if atualizar_painel(completa=True):
-            st.session_state.conferir_ausentes = True
-            st.session_state.mensagem_sincronizacao = True
-            st.rerun()
-with col_horario:
-    st.caption("Última atualização: " + st.session_state.ultima_atualizacao.strftime("%d/%m/%Y %H:%M:%S"))
-if st.session_state.pop("mensagem_sincronizacao", None):
-    st.success("Atualização concluída e indicadores recarregados.")
-if st.session_state.get("conferir_ausentes"):
-    cards = buscar_cards_pipefy(st.secrets["PIPEFY_TOKEN"], st.secrets["PIPEFY_PIPE_ID"])
-    pendentes = {str(c["node"]["id"]): c["node"] for c in cards
-                 if c["node"].get("ativo_no_pipefy") is not False and c["node"].get("primeira_ausencia_em")}
-    if pendentes:
-        with st.expander("Confirmar exclusões encontradas", expanded=True):
-            st.warning("Selecione somente cards cuja exclusão você confirmou no Pipefy. Os demais seguem a regra de seis dias.")
-            selecionados = st.multiselect("Cards ausentes", list(pendentes), format_func=lambda i: f"{pendentes[i].get('title')} — ID {i}")
-            if st.button("Confirmar desativação", disabled=not selecionados):
-                if atualizar_painel(completa=True, confirmar_ids=selecionados):
-                    st.session_state.conferir_ausentes = False
-                    st.session_state.mensagem_sincronizacao = True
-                    st.rerun()
-            if st.button("Fechar conferência"):
-                st.session_state.conferir_ausentes = False
+if not apresentando:
+    col_atualizar, col_horario, col_completa = st.columns([1, 2.7, 1], vertical_alignment="center")
+    with col_atualizar:
+        if st.button("🔄 Atualizar agora"):
+            if atualizar_painel():
+                st.session_state.mensagem_sincronizacao = True
                 st.rerun()
-    else:
-        st.info("Nenhuma ausência pendente de confirmação.")
-        st.session_state.conferir_ausentes = False
+    with col_completa:
+        if st.button("🔄 Atualização completa"):
+            if atualizar_painel(completa=True):
+                st.session_state.conferir_ausentes = True
+                st.session_state.mensagem_sincronizacao = True
+                st.rerun()
+    with col_horario:
+        st.caption("Última atualização: " + st.session_state.ultima_atualizacao.strftime("%d/%m/%Y %H:%M:%S"))
+    if st.session_state.pop("mensagem_sincronizacao", None):
+        st.success("Atualização concluída e indicadores recarregados.")
+    if st.session_state.get("conferir_ausentes"):
+        cards = buscar_cards_pipefy(st.secrets["PIPEFY_TOKEN"], st.secrets["PIPEFY_PIPE_ID"])
+        pendentes = {str(c["node"]["id"]): c["node"] for c in cards
+                     if c["node"].get("ativo_no_pipefy") is not False and c["node"].get("primeira_ausencia_em")}
+        if pendentes:
+            with st.expander("Confirmar exclusões encontradas", expanded=True):
+                st.warning("Selecione somente cards cuja exclusão você confirmou no Pipefy. Os demais seguem a regra de seis dias.")
+                selecionados = st.multiselect("Cards ausentes", list(pendentes), format_func=lambda i: f"{pendentes[i].get('title')} — ID {i}")
+                if st.button("Confirmar desativação", disabled=not selecionados):
+                    if atualizar_painel(completa=True, confirmar_ids=selecionados):
+                        st.session_state.conferir_ausentes = False
+                        st.session_state.mensagem_sincronizacao = True
+                        st.rerun()
+                if st.button("Fechar conferência"):
+                    st.session_state.conferir_ausentes = False
+                    st.rerun()
+        else:
+            st.info("Nenhuma ausência pendente de confirmação.")
+            st.session_state.conferir_ausentes = False
 
 
 if pagina == "Dashboard":
