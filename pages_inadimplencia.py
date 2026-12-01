@@ -103,7 +103,7 @@ def obter_faixa_vencimento(data_vencimento):
         return "20 ao fim do mês"
 
 
-@st.cache_data(ttl=300, max_entries=48, show_spinner=False)
+@st.cache_data(ttl=1800, max_entries=48, show_spinner=False)
 def preparar_dados_cards(_cards, mes, ano, versao):
     cards = _cards
     dados_cards = []
@@ -270,7 +270,7 @@ def exibir_metricas_gerais(df, df_anterior=None):
                "Meses recentes podem ainda estar em recuperação; variações não representam necessariamente desempenho final.")
 
 
-@st.cache_data(ttl=300, max_entries=72, show_spinner=False)
+@st.cache_data(ttl=1800, max_entries=72, show_spinner=False)
 def calcular_perfil_inadimplentes(_cards, mes, ano, janela, versao):
     cards = _cards
     referencia = pd.Timestamp(year=ano, month=mes, day=1)
@@ -401,7 +401,7 @@ def exibir_eficiencia_regua(df):
     st.caption("Referência: vencimento até a entrada na fase Pagou do Pipefy, não necessariamente a data efetiva do pagamento. D+5 indica o prazo previsto de bloqueio, não confirma que houve bloqueio nem sua influência na recuperação.")
 
 
-@st.cache_data(ttl=300, max_entries=24, show_spinner=False)
+@st.cache_data(ttl=1800, max_entries=24, show_spinner=False)
 def calcular_desempenho_semanal(_cards, mes, ano, versao, hoje):
     cards = _cards
     import calendar
