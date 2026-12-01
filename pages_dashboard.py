@@ -27,12 +27,12 @@ def _rosca(titulo, nomes, valores, centro, legenda, dinheiro=False):
     dados = pd.DataFrame({'Situação': nomes, 'Total': valores})
     dados['Valor'] = dados['Total'].map(formatar_reais if dinheiro else lambda x: str(int(x)))
     if sum(valores) > 0 and min(valores) >= 0:
-        arco = alt.Chart(dados).mark_arc(innerRadius=62, outerRadius=91).encode(
+        arco = alt.Chart(dados).mark_arc(innerRadius=74, outerRadius=91).encode(
             theta='Total:Q', color=alt.Color('Situação:N', scale=alt.Scale(domain=nomes, range=CORES), legend=None),
             tooltip=['Situação:N', alt.Tooltip('Valor:N', title='Valor' if dinheiro else 'Cards')])
         texto = alt.Chart(pd.DataFrame({'texto':[centro]})).mark_text(fontSize=24, fontWeight='bold', color='#F5F5F5').encode(text='texto:N')
         subtitulo = alt.Chart(pd.DataFrame({'texto':[legenda]})).mark_text(dy=23, fontSize=12, color='#BDBDBD').encode(text='texto:N')
-        st.altair_chart((arco+texto+subtitulo).properties(height=195), use_container_width=True)
+        st.altair_chart((arco+texto+subtitulo).properties(height=260), use_container_width=True)
     else:
         st.caption('Sem distribuição positiva disponível.')
     linhas = ''.join(
@@ -46,7 +46,7 @@ def _barras(df, eixo, ordem, campos, nomes, titulo):
     dados = df[[eixo]+campos].rename(columns=dict(zip(campos, nomes))).melt(eixo, var_name='Tipo', value_name='Cards')
     base = alt.Chart(dados).encode(x=alt.X(f'{eixo}:N', sort=ordem, axis=alt.Axis(title=None,labelAngle=0)), xOffset=alt.XOffset('Tipo:N', sort=nomes), y=alt.Y('Cards:Q', title=None, scale=alt.Scale(zero=True)), color=alt.Color('Tipo:N', scale=alt.Scale(domain=nomes,range=['#60A5FA','#34D399']), legend=alt.Legend(title=None,orient='bottom')), tooltip=[f'{eixo}:N','Tipo:N','Cards:Q'])
     st.markdown(f'**{titulo}**')
-    st.altair_chart((base.mark_bar()+base.mark_text(dy=-7).encode(text='Cards:Q',color=alt.value('#D1D5DB'))).properties(height=220),use_container_width=True)
+    st.altair_chart((base.mark_bar(size=32)+base.mark_text(dy=-7).encode(text='Cards:Q',color=alt.value('#D1D5DB'))).properties(height=220),use_container_width=True)
 
 
 def exibir_dashboard():
