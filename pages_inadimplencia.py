@@ -349,10 +349,23 @@ def exibir_metricas_fase_pagamento(df):
         .sort_values("Quantidade", ascending=False)
     )
 
-    st.bar_chart(
-        resumo_fase.set_index("Fase antes de pagar")["Quantidade"],
-        color="#34D399",
-        height=220,
+    import altair as alt
+
+    ordem = resumo_fase["Fase antes de pagar"].tolist()
+    base = alt.Chart(resumo_fase).encode(
+        y=alt.Y("Fase antes de pagar:N", sort=ordem,
+                axis=alt.Axis(title=None, labelLimit=650, labelFontSize=12)),
+        x=alt.X("Quantidade:Q", axis=None, scale=alt.Scale(zero=True)),
+        tooltip=["Fase antes de pagar:N", "Quantidade:Q"],
+    )
+    barras = base.mark_bar(color="#34D399", size=17, cornerRadiusEnd=3)
+    rotulos = base.mark_text(align="left", dx=6, color="#D1D5DB").encode(
+        text="Quantidade:Q"
+    )
+    st.altair_chart(
+        (barras + rotulos).properties(height=max(100, len(ordem) * 28),
+                                      padding={"right": 35, "left": 5, "top": 5, "bottom": 5}),
+        use_container_width=True,
     )
 
     resumo_fase["Ticket revertido"] = resumo_fase["Ticket_revertido"].apply(formatar_reais)
@@ -387,6 +400,7 @@ def exibir_metricas_porte(df):
         resumo_porte["Revertidos"] / resumo_porte["Total"] * 100
     ).round(1).astype(str) + "%"
 
+    tickets_numericos = resumo_porte["Ticket_total"].copy()
     resumo_porte["Ticket total"] = resumo_porte["Ticket_total"].apply(formatar_reais)
     resumo_porte["Ticket pendente"] = resumo_porte["Ticket_pendente"].apply(formatar_reais)
     resumo_porte["Ticket revertido"] = resumo_porte["Ticket_revertido"].apply(formatar_reais)
@@ -397,7 +411,19 @@ def exibir_metricas_porte(df):
 
     resumo_porte = resumo_porte.sort_values("Total", ascending=False)
 
-    st.dataframe(resumo_porte, use_container_width=True)
+    def destacar_extremos(coluna):
+        valores = tickets_numericos.reindex(coluna.index) if coluna.name == "Ticket total" else coluna
+        maior, menor = valores.max(), valores.min()
+        if maior == menor:
+            return [""] * len(coluna)
+        return [
+            "color: #F87171; font-weight: bold" if v == maior else
+            "color: #34D399; font-weight: bold" if v == menor else ""
+            for v in valores
+        ]
+
+    tabela = resumo_porte.style.apply(destacar_extremos, subset=["Total", "Ticket total"])
+    st.dataframe(tabela, use_container_width=True, hide_index=True)
 
     porte_mais_devedor = resumo_porte.iloc[0]["Porte"] if not resumo_porte.empty else None
 
