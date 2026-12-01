@@ -1,5 +1,7 @@
 import streamlit as st
 import pandas as pd
+import hashlib
+import pickle
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -101,7 +103,9 @@ def obter_faixa_vencimento(data_vencimento):
         return "20 ao fim do mês"
 
 
-def preparar_dados_cards(cards, mes, ano):
+@st.cache_data(ttl=300, max_entries=48, show_spinner=False)
+def preparar_dados_cards(_cards, mes, ano, versao):
+    cards = _cards
     dados_cards = []
 
     for card in cards:
@@ -266,7 +270,9 @@ def exibir_metricas_gerais(df, df_anterior=None):
                "Meses recentes podem ainda estar em recuperação; variações não representam necessariamente desempenho final.")
 
 
-def calcular_perfil_inadimplentes(cards, mes, ano, janela):
+@st.cache_data(ttl=300, max_entries=72, show_spinner=False)
+def calcular_perfil_inadimplentes(_cards, mes, ano, janela, versao):
+    cards = _cards
     referencia = pd.Timestamp(year=ano, month=mes, day=1)
     inicio = referencia - pd.DateOffset(months=janela)
     fim = referencia + pd.DateOffset(months=1)
@@ -301,13 +307,13 @@ def calcular_perfil_inadimplentes(cards, mes, ano, janela):
     }
 
 
-def exibir_perfil_inadimplentes(cards, mes, ano):
+def exibir_perfil_inadimplentes(cards, mes, ano, versao):
     import altair as alt
     st.subheader("Perfil dos inadimplentes")
     janela = st.radio("Período de análise da reincidência", [3, 6, 12],
                       index=1, horizontal=True, format_func=lambda x: f"{x} meses",
                       key="perfil_janela_mensal")
-    r = calcular_perfil_inadimplentes(cards, mes, ano, janela)
+    r = calcular_perfil_inadimplentes(cards, mes, ano, janela, versao)
     if r["sem_id"]:
         st.caption(f'{r["sem_id"]} card(s) sem Account ID no mês, fora da classificação.')
     if not r["cobertura"]:
@@ -395,12 +401,13 @@ def exibir_eficiencia_regua(df):
     st.caption("Referência: vencimento até a entrada na fase Pagou do Pipefy, não necessariamente a data efetiva do pagamento. D+5 indica o prazo previsto de bloqueio, não confirma que houve bloqueio nem sua influência na recuperação.")
 
 
-def calcular_desempenho_semanal(cards, mes, ano):
+@st.cache_data(ttl=300, max_entries=24, show_spinner=False)
+def calcular_desempenho_semanal(_cards, mes, ano, versao, hoje):
+    cards = _cards
     import calendar
     from datetime import date, timedelta
     inicio = date(ano, mes, 1)
     fim = date(ano, mes, calendar.monthrange(ano, mes)[1])
-    hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
     semanas = []
     dia = inicio
     while dia <= min(fim, hoje):
@@ -410,8 +417,16 @@ def calcular_desempenho_semanal(cards, mes, ano):
                         'Anteriores': 0, 'Valor anteriores': 0.0, 'Outras origens': 0, 'Valor outras': 0.0})
         dia = final + timedelta(days=1)
     def data_local(valor):
-        t = pd.to_datetime(valor, errors='coerce', utc=True)
-        return None if pd.isna(t) else t.tz_convert('America/Sao_Paulo').date()
+        if not valor:
+            return None
+        try:
+            t = datetime.fromisoformat(str(valor).replace('Z', '+00:00'))
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=ZoneInfo('UTC'))
+            return t.astimezone(ZoneInfo('America/Sao_Paulo')).date()
+        except (ValueError, TypeError):
+            t = pd.to_datetime(valor, errors='coerce', utc=True)
+            return None if pd.isna(t) else t.tz_convert('America/Sao_Paulo').date()
     def semana(d):
         return next((s for s in semanas if d and s['Inicio'] <= d <= min(s['Fim'], hoje)), None)
     vistos = set()
@@ -456,16 +471,16 @@ def calcular_desempenho_semanal(cards, mes, ano):
     return df, sem_data
 
 
-def exibir_desempenho_semanal(cards, mes, ano):
+def exibir_desempenho_semanal(cards, mes, ano, versao):
     import altair as alt
     st.subheader('Desempenho semanal da cobrança')
-    df, sem_data = calcular_desempenho_semanal(cards, mes, ano)
+    df, sem_data = calcular_desempenho_semanal(cards, mes, ano, versao, datetime.now(ZoneInfo("America/Sao_Paulo")).date())
     if df.empty:
         st.info('Não há semanas decorridas neste mês.')
         return
     c1, c2, c3 = st.columns(3)
     with c1:
-        exibir_card_visual('Novas entradas', int(df['Entradas'].sum()), 'azul')
+        exibir_card_visual('Cards criados no período', int(df['Entradas'].sum()), 'azul')
     with c2:
         exibir_card_visual('Cards recuperados', int(df['Recuperados'].sum()), 'verde')
     with c3:
@@ -476,7 +491,7 @@ def exibir_desempenho_semanal(cards, mes, ano):
     def grafico(campos, nomes, cores, empilhado):
         dados = df[['Semana'] + campos].rename(columns=dict(zip(campos, nomes))).melt('Semana', var_name='Tipo', value_name='Total')
         dados['Rotulo'] = dados['Total'].map(formatar_reais if dinheiro else lambda x: str(int(x)))
-        base = alt.Chart(dados).encode(x=alt.X('Semana:N', sort=ordem, axis=alt.Axis(title=None, labelAngle=0)), y=alt.Y('Total:Q', title='R$' if dinheiro else 'Cards', stack='zero' if empilhado else None), color=alt.Color('Tipo:N', scale=alt.Scale(domain=nomes, range=cores), legend=alt.Legend(title=None, orient='bottom')), tooltip=['Semana:N', 'Tipo:N', 'Rotulo:N'])
+        base = alt.Chart(dados).encode(x=alt.X('Semana:N', sort=ordem, axis=alt.Axis(title=None, labelAngle=0)), y=alt.Y('Total:Q', title='R$' if dinheiro else 'Cards', stack='zero' if empilhado else None), color=alt.Color('Tipo:N', scale=alt.Scale(domain=nomes, range=cores), legend=alt.Legend(title=None, orient='bottom')), tooltip=['Semana:N', alt.Tooltip('Tipo:N', title='Origem' if empilhado else 'Movimentação'), alt.Tooltip('Rotulo:N', title=('Valor recuperado' if empilhado else 'Valor (R$)') if dinheiro else ('Cards recuperados' if empilhado else 'Quantidade de cards'))])
         if not empilhado:
             base = base.encode(xOffset=alt.XOffset('Tipo:N', sort=nomes))
         barras = base.mark_bar()
@@ -718,14 +733,16 @@ def exibir_inadimplencia():
     cards = buscar_cards_pipefy(token, pipe_id)
     cards = [card for card in cards if card["node"].get("ativo_no_pipefy") is not False]
 
+    # Uma assinatura por execução; alterações na base invalidam os resultados.
+    versao = hashlib.sha256(pickle.dumps(cards, protocol=4)).hexdigest()
     st.caption(f"Cards válidos carregados do Supabase: {len(cards)}")
 
     # Mantém a data de vencimento como referência do período.
-    df_total = preparar_dados_cards(cards, mes, ano)
+    df_total = preparar_dados_cards(cards, mes, ano, versao)
 
     if df_total.empty:
         st.warning("Nenhum card encontrado para o mês selecionado.")
-        exibir_desempenho_semanal(cards, mes, ano)
+        exibir_desempenho_semanal(cards, mes, ano, versao)
         return
 
     # O histórico permanece no Pipefy, mas a fase abaixo não entra nos cálculos.
@@ -753,21 +770,21 @@ def exibir_inadimplencia():
 
     if df.empty:
         st.info("Todos os cards do período estão na fase de aviso prévio não pago; não há cards contabilizados nos demais indicadores.")
-        exibir_desempenho_semanal(cards, mes, ano)
+        exibir_desempenho_semanal(cards, mes, ano, versao)
         return
 
     mes_anterior = mes - 1 if mes > 1 else 12
     ano_anterior = ano if mes > 1 else ano - 1
-    df_anterior = preparar_dados_cards(cards, mes_anterior, ano_anterior)
+    df_anterior = preparar_dados_cards(cards, mes_anterior, ano_anterior, versao)
     if not df_anterior.empty:
         df_anterior = df_anterior[
             df_anterior["Fase atual"] != FASE_CHURN_AVISO_PREVIO
         ].copy()
 
     exibir_metricas_gerais(df, df_anterior)
-    exibir_perfil_inadimplentes(cards, mes, ano)
+    exibir_perfil_inadimplentes(cards, mes, ano, versao)
     exibir_eficiencia_regua(df)
-    exibir_desempenho_semanal(cards, mes, ano)
+    exibir_desempenho_semanal(cards, mes, ano, versao)
 
     exibir_metricas_faixa_vencimento(df)
 
