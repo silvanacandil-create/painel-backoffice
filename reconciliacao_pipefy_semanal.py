@@ -48,7 +48,13 @@ def atualizar(id_card, campos):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--aplicar', action='store_true', help='Grava alteracoes no Supabase')
+    parser.add_argument("--confirmar-ids", default="", help="IDs confirmados manualmente, separados por virgula")
     args = parser.parse_args()
+    confirmados = set(filter(None, args.confirmar_ids.split(",")))
+    if any(not i.isascii() or not i.isdigit() for i in confirmados):
+        raise RuntimeError("IDs invalidos")
+    if confirmados and not args.aplicar:
+        raise RuntimeError("Confirmacao exige --aplicar")
     agora = datetime.now(timezone.utc)
     print('MODO:', 'APLICAR' if args.aplicar else 'SIMULACAO', flush=True)
     ids_pipefy = buscar_ids_pipefy()
@@ -63,6 +69,8 @@ def main():
     if novos:
         raise RuntimeError('Ha IDs no Pipefy ausentes no Supabase. Execute sincronizacao incremental antes de reconciliar.')
 
+    if confirmados - ausentes:
+        raise RuntimeError("Algum ID confirmado voltou ao Pipefy ou nao existe no banco. Refaça a conferência.")
     primeira = []
     segunda = []
     restaurados = []
@@ -96,7 +104,7 @@ def main():
         campos = {'ultima_verificacao_em': agora.isoformat()}
         if not registro.get('primeira_ausencia_em'):
             campos['primeira_ausencia_em'] = agora.isoformat()
-        elif identificador in segunda:
+        if identificador in segunda or identificador in confirmados:
             campos['ativo_no_pipefy'] = False
         atualizar(identificador, campos)
     for identificador in restaurados:
