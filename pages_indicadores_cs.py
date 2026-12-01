@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from services_pipefy import buscar_cards_pipefy
+from pages_inadimplencia import exibir_card_visual
 from utils_formatacao import converter_data_brasileira, converter_valor_brasileiro
 
 
@@ -65,7 +66,7 @@ def identificar_squad(porte):
     return "Não classificado"
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def preparar_base_indicadores(cards_serializados, ano):
     dados = []
 
@@ -266,6 +267,33 @@ def formatar_tabela_visual(tabela):
     return resultado
 
 
+def estilizar_tabela_cs(tabela, meses_selecionados, ano, hoje, meses_com_dados):
+    visual = formatar_tabela_visual(tabela)
+    estilos = pd.DataFrame("", index=visual.index, columns=visual.columns)
+    atual = hoje.year * 12 + hoje.month
+    for linha in tabela.index:
+        reversao = "reversão" in linha.lower()
+        cancelados = linha == "Cancelados"
+        if not (reversao or cancelados or linha == "Total de inadimplentes"):
+            continue
+        candidatos = [MESES[m] for m in meses_selecionados
+                      if m in meses_com_dados and ano * 12 + m < atual - int(reversao or cancelados)]
+        # Do not rank a segment with no cases in a month.
+        valores = {c: tabela.loc[linha, c] for c in candidatos
+                   if c in tabela.columns and pd.notna(tabela.loc[linha, c])
+                   and tabela.loc["Total de inadimplentes", c] > 0}
+        distintos = sorted(set(valores.values()), reverse=reversao)
+        if len(distintos) < 2:
+            continue
+        melhores = distintos[:min(2, len(distintos)-1)]
+        for c, v in valores.items():
+            if v == distintos[-1]:
+                estilos.loc[linha, c] = "color: #F87171; font-weight: 600"
+            elif v in melhores:
+                estilos.loc[linha, c] = "color: #34D399; font-weight: 600"
+    return visual.style.apply(lambda _: estilos, axis=None)
+
+
 def montar_resumo_implantacao_retencao(df, meses_selecionados):
     linhas = {}
     for fase_cs in ["Implementação", "Retenção"]:
@@ -282,6 +310,7 @@ def montar_resumo_implantacao_retencao(df, meses_selecionados):
     return pd.DataFrame.from_dict(linhas, orient="index")
 
 
+@st.cache_data(ttl=1800, show_spinner=False)
 def gerar_excel(df_filtrado, tabelas_squads, tabelas_portes, tabela_fases):
     arquivo = BytesIO()
 
@@ -320,7 +349,7 @@ def exibir_indicadores_cs():
     st.caption("Comparativo de inadimplência por squad, porte e fase da carteira.")
 
     hoje = datetime.now(ZoneInfo("America/Sao_Paulo"))
-    anos = list(range(2026, max(2030, hoje.year) + 1))
+    anos = list(range(2025, max(2030, hoje.year) + 1))
 
     col_ano, col_inicio, col_fim = st.columns(3)
     with col_ano:
@@ -401,9 +430,12 @@ def exibir_indicadores_cs():
     st.divider()
     st.subheader("Visão geral dos cards")
     v1, v2, v3 = st.columns(3)
-    v1.metric("Total de cards", total_cards)
-    v2.metric("Cards contabilizados", cards_contabilizados)
-    v3.metric("Churn - Aviso prévio não pago", cards_aviso_previo)
+    with v1:
+        exibir_card_visual("Total de cards", formatar_numero(total_cards), "azul")
+    with v2:
+        exibir_card_visual("Cards contabilizados", formatar_numero(cards_contabilizados), "neutro")
+    with v3:
+        exibir_card_visual("Churn - Aviso prévio não pago", formatar_numero(cards_aviso_previo), "amarelo")
     st.caption("Referência: data de vencimento no período e filtros selecionados.")
 
     if df_filtrado.empty:
@@ -418,10 +450,14 @@ def exibir_indicadores_cs():
     taxa_geral = calcular_taxa(total_revertidos, total) or 0
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Total de inadimplentes", total)
-    c2.metric("Em implementação", total_implantacao)
-    c3.metric("Em retenção", total_retencao)
-    c4.metric("Reversão geral", f"{taxa_geral:.1f}%")
+    with c1:
+        exibir_card_visual("Total de inadimplentes", formatar_numero(total), "azul")
+    with c2:
+        exibir_card_visual("Em implementação", formatar_numero(total_implantacao), "neutro")
+    with c3:
+        exibir_card_visual("Em retenção", formatar_numero(total_retencao), "neutro")
+    with c4:
+        exibir_card_visual("Reversão geral", formatar_percentual(taxa_geral), "verde")
 
     st.subheader("Implementação x Retenção")
     tabela_fases = montar_resumo_implantacao_retencao(df_filtrado, meses_selecionados)
@@ -434,6 +470,8 @@ def exibir_indicadores_cs():
         "A média do período considera a quantidade de meses selecionados."
     )
 
+    st.caption("Verde: até dois melhores resultados distintos; vermelho: pior. Empates recebem a mesma cor. Meses sem casos não participam. Reversão e cancelamentos: somente após o mês seguinte ao vencimento.")
+    meses_com_dados = set(df_filtrado["Mês número"])
     tabelas_squads = {}
     tabelas_portes = {}
 
@@ -444,7 +482,7 @@ def exibir_indicadores_cs():
 
         with st.expander(squad, expanded=True):
             st.markdown("**Resumo do squad**")
-            st.dataframe(formatar_tabela_visual(tabela_squad), use_container_width=True)
+            st.dataframe(estilizar_tabela_cs(tabela_squad, meses_selecionados, ano, hoje, meses_com_dados), use_container_width=True)
 
             st.markdown("**Detalhamento por tamanho de empresa**")
             portes = SQUADS[squad]
@@ -455,7 +493,7 @@ def exibir_indicadores_cs():
                 tabela_porte = montar_tabela_porte(df_filtrado, porte, meses_selecionados)
                 tabelas_portes[porte] = tabela_porte
                 st.markdown(f"##### {porte}")
-                st.dataframe(formatar_tabela_visual(tabela_porte), use_container_width=True)
+                st.dataframe(estilizar_tabela_cs(tabela_porte, meses_selecionados, ano, hoje, meses_com_dados), use_container_width=True)
 
     excel = gerar_excel(
         df_filtrado=df_filtrado,
