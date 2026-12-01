@@ -266,6 +266,82 @@ def exibir_metricas_gerais(df, df_anterior=None):
                "Meses recentes podem ainda estar em recuperação; variações não representam necessariamente desempenho final.")
 
 
+def calcular_perfil_inadimplentes(cards, mes, ano, janela):
+    referencia = pd.Timestamp(year=ano, month=mes, day=1)
+    inicio = referencia - pd.DateOffset(months=janela)
+    fim = referencia + pd.DateOffset(months=1)
+    atuais, anteriores = set(), set()
+    sem_id = 0
+    primeira_data = None
+    for card in cards:
+        node = card["node"]
+        if node.get("ativo_no_pipefy") is False:
+            continue
+        if (node.get("current_phase") or {}).get("name") == FASE_CHURN_AVISO_PREVIO:
+            continue
+        data = converter_data_brasileira(obter_valor_campo(node.get("fields") or [], CAMPO_DATA_VENCIMENTO))
+        if not data:
+            continue
+        data = pd.Timestamp(data.date())
+        primeira_data = data if primeira_data is None else min(primeira_data, data)
+        bruto = node.get("account_id")
+        account = str(bruto).strip() if bruto is not None else ""
+        if referencia <= data < fim:
+            if account:
+                atuais.add(account)
+            else:
+                sem_id += 1
+        elif inicio <= data < referencia and account:
+            anteriores.add(account)
+    return {
+        "total": len(atuais), "recentes": len(atuais - anteriores),
+        "reincidentes": len(atuais & anteriores), "sem_id": sem_id,
+        "cobertura": primeira_data is not None and primeira_data <= inicio,
+        "inicio": inicio, "referencia": referencia,
+    }
+
+
+def exibir_perfil_inadimplentes(cards, mes, ano):
+    import altair as alt
+    st.subheader("Perfil dos inadimplentes")
+    janela = st.radio("Período de análise da reincidência", [3, 6, 12],
+                      index=1, horizontal=True, format_func=lambda x: f"{x} meses",
+                      key="perfil_janela_mensal")
+    r = calcular_perfil_inadimplentes(cards, mes, ano, janela)
+    if r["sem_id"]:
+        st.caption(f'{r["sem_id"]} card(s) sem Account ID no mês, fora da classificação.')
+    if not r["cobertura"]:
+        st.info("Histórico insuficiente para a janela selecionada. Escolha um período menor ou um mês mais recente.")
+        return
+    total = r["total"]
+    if not total:
+        st.info("Nenhum cliente identificado para classificar neste mês.")
+        return
+    def percentual(n):
+        return f"{n / total * 100:.1f}% dos clientes".replace(".", ",")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        exibir_card_visual("Clientes únicos", total, "neutro", ("Com Account ID", "neutro"))
+    with c2:
+        exibir_card_visual("Sem atraso recente", r["recentes"], "azul", (percentual(r["recentes"]), "neutro"))
+    with c3:
+        exibir_card_visual("Reincidentes", r["reincidentes"], "amarelo", (percentual(r["reincidentes"]), "neutro"))
+    base = pd.DataFrame({"Perfil": ["Sem atraso recente", "Reincidentes"],
+                         "Clientes": [r["recentes"], r["reincidentes"]]})
+    base["Percentual"] = base["Clientes"] / total
+    grafico = alt.Chart(base).mark_arc(innerRadius=65, outerRadius=100).encode(
+        theta=alt.Theta("Clientes:Q"),
+        color=alt.Color("Perfil:N", scale=alt.Scale(domain=["Sem atraso recente", "Reincidentes"],
+                        range=["#60A5FA", "#FBBF24"]), legend=alt.Legend(title=None, orient="right")),
+        tooltip=["Perfil:N", "Clientes:Q", alt.Tooltip("Percentual:Q", format=".1%")],
+    )
+    centro = alt.Chart(pd.DataFrame({"Total": [total]})).mark_text(fontSize=25, fontWeight="bold", color="#F5F5F5").encode(text="Total:Q")
+    st.altair_chart((grafico + centro).properties(height=230), use_container_width=True)
+    st.caption(f'Histórico consultado: {r["inicio"]:%m/%Y} a {(r["referencia"] - pd.DateOffset(months=1)):%m/%Y}. '
+               "Sem atraso recente significa ausência de registro na janela, não necessariamente pontualidade. "
+               "A classificação depende da cobertura e do preenchimento dos IDs no histórico.")
+
+
 def exibir_metricas_faixa_vencimento(df):
     st.subheader("Tempo médio de pagamento por faixa de vencimento")
 
@@ -518,6 +594,7 @@ def exibir_inadimplencia():
         ].copy()
 
     exibir_metricas_gerais(df, df_anterior)
+    exibir_perfil_inadimplentes(cards, mes, ano)
 
     exibir_metricas_faixa_vencimento(df)
 
