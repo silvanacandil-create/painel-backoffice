@@ -238,13 +238,13 @@ def exibir_metricas_gerais(df, df_anterior=None):
         return variacao_mensal(atual[chave], anterior.get(chave), **kwargs)
 
     st.subheader("Desempenho da recuperação")
-    colunas = st.columns(4)
+    colunas = st.columns(5)
     for coluna, rotulo, chave, cor, opcoes in zip(
         colunas,
-        ["Total do mês", "Total revertido", "Total pendente", "Taxa de reversão"],
-        ["total", "revertidos", "pendentes", "taxa"],
-        ["azul", "verde", "amarelo", "verde"],
-        [{"menor_melhor": True}, {"neutra": True}, {"menor_melhor": True}, {"pontos": True}],
+        ["Total do mês", "Total revertido", "Total pendente", "Churn", "Taxa de reversão"],
+        ["total", "revertidos", "pendentes", "churn", "taxa"],
+        ["azul", "verde", "amarelo", "vermelho", "verde"],
+        [{"menor_melhor": True}, {"neutra": True}, {"menor_melhor": True}, {"menor_melhor": True}, {"pontos": True}],
     ):
         with coluna:
             valor = f'{atual[chave]:.1f}%' if chave == "taxa" else atual[chave]
@@ -262,7 +262,6 @@ def exibir_metricas_gerais(df, df_anterior=None):
         with coluna:
             exibir_card_visual(rotulo, formatar_reais(atual[chave]), cor, delta(chave, **opcoes))
 
-    exibir_card_visual("Churn", atual["churn"], "vermelho", delta("churn", menor_melhor=True))
     st.caption("Comparativo por mês de vencimento, com a situação atual dos cards. "
                "Meses recentes podem ainda estar em recuperação; variações não representam necessariamente desempenho final.")
 
