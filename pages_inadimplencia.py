@@ -471,6 +471,100 @@ def calcular_desempenho_semanal(_cards, mes, ano, versao, hoje):
     return df, sem_data
 
 
+@st.cache_data(ttl=1800, max_entries=24, show_spinner=False)
+def calcular_evolucao_pendencias(_cards, mes, ano, versao, hoje):
+    import calendar
+    from datetime import date, timedelta
+    inicio = date(ano, mes, 1)
+    fim = min(hoje, date(ano, mes, calendar.monthrange(ano, mes)[1]))
+    cortes = []
+    dia = inicio
+    while dia <= fim:
+        final = min(fim, dia + timedelta(days=6-dia.weekday()))
+        cortes.append({'Semana': f'{dia:%d/%m} a {final:%d/%m}', 'Fim': final, 'Cards': 0, 'Ticket': 0.0})
+        dia = final + timedelta(days=1)
+    def instante(v):
+        if not v:
+            return None
+        try:
+            t = datetime.fromisoformat(str(v).replace('Z', '+00:00'))
+            return (t if t.tzinfo else t.replace(tzinfo=ZoneInfo('UTC'))).astimezone(ZoneInfo('America/Sao_Paulo'))
+        except (ValueError, TypeError):
+            return None
+    vistos = set()
+    ambiguos = 0
+    invalidos = 0
+    for card in _cards:
+        n = card['node']
+        fase = (n.get('current_phase') or {}).get('name')
+        if n.get('ativo_no_pipefy') is False or fase == FASE_CHURN_AVISO_PREVIO or n['id'] in vistos:
+            continue
+        vistos.add(n['id'])
+        criado = instante(n.get('created_at'))
+        if criado is None:
+            invalidos += 1
+            continue
+        if criado.date() > fim:
+            continue
+        eventos = []
+        ambiguo = False
+        for h in n.get('phases_history') or []:
+            nome = (h.get('phase') or {}).get('name')
+            if nome not in (FASE_PAGOU, FASE_CHURN):
+                continue
+            primeira = instante(h.get('firstTimeIn'))
+            ultima = instante(h.get('lastTimeIn')) or primeira
+            saida = instante(h.get('lastTimeOut'))
+            if primeira and ultima and primeira != ultima:
+                ambiguo = True
+            if primeira:
+                eventos.append((primeira, False))
+            if ultima and ultima != primeira:
+                eventos.append((ultima, False))
+            if saida:
+                eventos.append((saida, True))
+        ambiguos += int(ambiguo)
+        eventos.sort(key=lambda e: e[0])
+        valor = converter_valor_brasileiro(obter_valor_campo(n.get('fields') or [], CAMPO_VALOR_TICKET))
+        valor = float(valor) if valor is not None and pd.notna(valor) else 0.0
+        for corte in cortes:
+            d = corte['Fim']
+            if criado.date() > d:
+                continue
+            pendente = True
+            for t, estado in eventos:
+                if t.date() > d:
+                    break
+                pendente = estado
+            if d == hoje:
+                pendente = fase not in (FASE_PAGOU, FASE_CHURN)
+            if pendente:
+                corte['Cards'] += 1
+                corte['Ticket'] += valor
+    return pd.DataFrame(cortes), ambiguos, invalidos
+
+
+def exibir_evolucao_pendencias(cards, mes, ano, versao, chave='mensal'):
+    import altair as alt
+    hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+    df, ambiguos, invalidos = calcular_evolucao_pendencias(cards, mes, ano, versao, hoje)
+    if df.empty:
+        return
+    st.markdown('**Evolução das pendências**')
+    modo = st.radio('Saldo de pendências por', ['Quantidade', 'Valor (R$)'], horizontal=True, key=f'pendencias_{chave}')
+    campo = 'Cards' if modo == 'Quantidade' else 'Ticket'
+    df = df.copy()
+    df['Rotulo'] = df[campo].map(lambda v: str(int(v)) if campo == 'Cards' else formatar_reais(v))
+    base = alt.Chart(df).encode(x=alt.X('Semana:N', sort=df['Semana'].tolist(), axis=alt.Axis(title=None, labelAngle=0)), y=alt.Y(f'{campo}:Q', title='Cards' if campo == 'Cards' else 'R$', scale=alt.Scale(domainMin=0)), tooltip=[alt.Tooltip('Semana:N'), alt.Tooltip('Rotulo:N', title='Saldo pendente')])
+    area = base.mark_area(color='#FBBF24', opacity=0.09)
+    linha = base.mark_line(color='#FBBF24', strokeWidth=2.5, point=alt.OverlayMarkDef(color='#FBBF24', filled=True, size=65))
+    texto = base.mark_text(color='#FBBF24', dy=-13, fontSize=12).encode(text='Rotulo:N')
+    st.altair_chart((area + linha + texto).properties(height=240, padding={'top': 22, 'bottom': 5, 'left': 5, 'right': 5}), use_container_width=True)
+    st.caption('Saldo estimado ao fim de cada semana, incluindo meses anteriores. Semana atual até hoje, conforme a última sincronização. Valores usam o ticket atual; cards excluídos e aviso prévio não pago não entram. O histórico agregado não registra todas as passagens intermediárias.')
+    if ambiguos or invalidos:
+        st.caption(f'Na base até o período: {ambiguos} card(s) com múltiplas entradas em fases de encerramento e {invalidos} sem data de criação válida. Saldos históricos podem divergir do saldo real da época.')
+
+
 def exibir_desempenho_semanal(cards, mes, ano, versao):
     import altair as alt
     st.subheader('Desempenho semanal da cobrança')
@@ -525,6 +619,7 @@ def exibir_desempenho_semanal(cards, mes, ano, versao):
     if sem_data:
         st.caption(f'{sem_data} card(s) em Pagou sem data válida na base completa, fora das recuperações semanais.')
 
+    exibir_evolucao_pendencias(cards, mes, ano, versao)
 
 def exibir_metricas_faixa_vencimento(df):
     st.subheader("Tempo médio de pagamento por faixa de vencimento")
