@@ -342,6 +342,59 @@ def exibir_perfil_inadimplentes(cards, mes, ano):
                "A classificação depende da cobertura e do preenchimento dos IDs no histórico.")
 
 
+def calcular_eficiencia_regua(df):
+    recuperados = df.loc[df["Status"] == "Revertido"].copy()
+    dias = pd.to_numeric(recuperados["Dias para pagar"], errors="coerce")
+    validos = recuperados.loc[dias.notna() & (dias >= 0) & (dias < float("inf"))].copy()
+    validos["Dias para pagar"] = dias.loc[validos.index]
+    faixas = ["D+0 a D+4", "D+5 a D+9", "D+10 a D+15", "D+16 a D+29", "D+30 ou mais"]
+    validos["Faixa"] = pd.cut(validos["Dias para pagar"], [-1, 4, 9, 15, 29, float("inf")], labels=faixas)
+    resumo = validos.groupby("Faixa", observed=False).agg(Quantidade=("Card", "count"), Valor=("Ticket", "sum")).reset_index()
+    resumo["Faixa"] = resumo["Faixa"].astype(str)
+    return validos, resumo, len(recuperados) - len(validos)
+
+
+def exibir_eficiencia_regua(df):
+    import altair as alt
+    st.subheader("Eficiência da régua de cobrança")
+    validos, resumo, excluidos = calcular_eficiencia_regua(df)
+    total = len(validos)
+    if excluidos:
+        st.caption(f"{excluidos} card(s) revertido(s) com data ausente ou anterior ao vencimento, fora desta análise.")
+    if not total:
+        st.info("Não há recuperações com intervalo de pagamento válido neste mês.")
+        return
+    antes = int((validos["Dias para pagar"] < 5).sum())
+    depois = total - antes
+    def pct(n):
+        return f"{100*n/total:.1f}% das recuperações válidas".replace(".", ",")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        exibir_card_visual("Antes do D+5", antes, "verde", (pct(antes), "neutro"))
+    with c2:
+        exibir_card_visual("A partir do D+5", depois, "amarelo", (pct(depois), "neutro"))
+    with c3:
+        media = f'{validos["Dias para pagar"].mean():.1f}'.replace(".", ",")
+        exibir_card_visual("Tempo médio", f"{media} dias", "azul", ("Após o vencimento", "neutro"))
+    modo = st.radio("Recuperações por dias de atraso", ["Quantidade", "Valor recuperado (R$)"], horizontal=True, key="regua_modo_mensal")
+    campo = "Quantidade" if modo == "Quantidade" else "Valor"
+    soma = resumo[campo].sum()
+    resumo["Percentual"] = resumo[campo] / soma if soma else 0.0
+    resumo["Rótulo"] = [f'{int(v)}' if campo == "Quantidade" else formatar_reais(v) for v in resumo[campo]]
+    resumo["Rótulo"] = resumo["Rótulo"] + resumo["Percentual"].map(lambda x: f"  ({x:.1%})".replace(".", ","))
+    ordem = resumo["Faixa"].tolist()
+    base = alt.Chart(resumo).encode(
+        y=alt.Y("Faixa:N", sort=ordem, axis=alt.Axis(title=None, labelLimit=250)),
+        x=alt.X(f"{campo}:Q", axis=None, scale=alt.Scale(zero=True)),
+        tooltip=["Faixa:N", "Quantidade:Q", alt.Tooltip("Valor:Q", format=",.2f"), alt.Tooltip("Percentual:Q", format=".1%")],
+    )
+    barras = base.mark_bar(size=18, cornerRadiusEnd=3).encode(
+        color=alt.condition(alt.datum.Faixa == ordem[0], alt.value("#34D399"), alt.value("#D4A96A")))
+    rotulos = base.mark_text(align="left", dx=6, color="#D1D5DB").encode(text="Rótulo:N")
+    st.altair_chart((barras + rotulos).properties(height=155, padding={"right": 160, "left": 5, "top": 5, "bottom": 5}), use_container_width=True)
+    st.caption("Referência: vencimento até a entrada na fase Pagou do Pipefy, não necessariamente a data efetiva do pagamento. D+5 indica o prazo previsto de bloqueio, não confirma que houve bloqueio nem sua influência na recuperação.")
+
+
 def exibir_metricas_faixa_vencimento(df):
     st.subheader("Tempo médio de pagamento por faixa de vencimento")
 
@@ -595,6 +648,7 @@ def exibir_inadimplencia():
 
     exibir_metricas_gerais(df, df_anterior)
     exibir_perfil_inadimplentes(cards, mes, ano)
+    exibir_eficiencia_regua(df)
 
     exibir_metricas_faixa_vencimento(df)
 
