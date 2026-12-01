@@ -32,11 +32,14 @@ def _rosca(titulo, nomes, valores, centro, legenda, dinheiro=False):
             tooltip=['Situação:N', alt.Tooltip('Valor:N', title='Valor' if dinheiro else 'Cards')])
         texto = alt.Chart(pd.DataFrame({'texto':[centro]})).mark_text(fontSize=24, fontWeight='bold', color='#F5F5F5').encode(text='texto:N')
         subtitulo = alt.Chart(pd.DataFrame({'texto':[legenda]})).mark_text(dy=23, fontSize=12, color='#BDBDBD').encode(text='texto:N')
-        st.altair_chart((arco+texto+subtitulo).properties(height=210), use_container_width=True)
+        st.altair_chart((arco+texto+subtitulo).properties(height=195), use_container_width=True)
     else:
         st.caption('Sem distribuição positiva disponível.')
-    for nome, valor, cor in zip(nomes, dados['Valor'], CORES):
-        st.markdown(f'<div style="display:flex;justify-content:space-between;font-size:.85rem"><span style="color:#BDBDBD"><span style="color:{cor}">●</span> {nome}</span><b>{valor}</b></div>', unsafe_allow_html=True)
+    linhas = ''.join(
+        f'<div style="display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:3px 0;font-size:.85rem"><span style="color:#BDBDBD"><span style="color:{cor}">●</span> {nome}</span><b style="white-space:nowrap">{valor}</b></div>'
+        for nome, valor, cor in zip(nomes, dados['Valor'], CORES)
+    )
+    st.markdown(f'<div style="max-width:300px;margin:-12px auto 12px auto;padding:0 8px">{linhas}</div>', unsafe_allow_html=True)
 
 
 def _barras(df, eixo, ordem, campos, nomes, titulo):
@@ -94,6 +97,7 @@ def exibir_dashboard():
         _rosca('Situação dos inadimplentes',['Revertidos','Pendentes','Churn'],[r['revertidos'],r['pendentes'],r['churn']],str(r['total']),'Cards')
     with b:
         _rosca('Distribuição financeira',['Recuperado','Pendente','Perdido'],[r['recuperado'],r['pendente'],r['perdido']],_pct(r['recuperado'],r['ticket']),'Recuperado',True)
+    st.divider()
     evol=[]
     for i in range(5,-1,-1):
         p=ref-pd.DateOffset(months=i)
