@@ -171,57 +171,100 @@ def preparar_dados_cards(cards, mes, ano):
     return pd.DataFrame(dados_cards)
 
 
-def exibir_metricas_gerais(df):
-    total_mes = len(df)
+def exibir_card_visual(rotulo, valor, cor="azul", variacao=None):
+    from html import escape
 
-    total_revertido = len(df[df["Status"] == "Revertido"])
-    total_pendente = len(df[df["Status"] == "Pendente"])
-    total_churn = len(df[df["Status"] == "Churn"])
+    paleta = {
+        "azul": ("#60A5FA", "#1C293B"),
+        "verde": ("#34D399", "#10352B"),
+        "amarelo": ("#FBBF24", "#352D1B"),
+        "vermelho": ("#F87171", "#382020"),
+        "neutro": ("#E5E7EB", "#292929"),
+    }
+    destaque, fundo = paleta[cor]
+    detalhe = ""
+    if variacao:
+        texto, cor_delta = variacao
+        detalhe = (
+            f'<div style="font-size:.75rem;color:{paleta[cor_delta][0]};'
+            f'margin-top:4px">{escape(texto)}</div>'
+        )
+    st.markdown(
+        f'<div style="background:#222222;border-radius:9px;'
+        f'padding:10px 12px;border:1px solid #363636;'
+        f'margin-bottom:5px;min-height:78px">'
+        f'<div style="font-size:.8rem;color:#BDBDBD"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:{destaque};margin-right:6px"></span>{escape(str(rotulo))}</div>'
+        f'<div style="font-size:clamp(1rem,1.65vw,1.65rem);font-weight:650;'
+        f'color:#F5F5F5;overflow-wrap:anywhere">{escape(str(valor))}</div>'
+        f'{detalhe}</div>',
+        unsafe_allow_html=True,
+    )
 
-    ticket_total = df["Ticket"].sum()
-    ticket_revertido = df[df["Status"] == "Revertido"]["Ticket"].sum()
-    ticket_pendente = df[df["Status"] == "Pendente"]["Ticket"].sum()
-    ticket_perdido = df[df["Status"] == "Churn"]["Ticket"].sum()
 
-    taxa_reversao = (total_revertido / total_mes * 100) if total_mes else 0
+def calcular_resumo_visual(df):
+    total = len(df)
+    revertidos = df[df["Status"] == "Revertido"]
+    return {
+        "total": total,
+        "revertidos": len(revertidos),
+        "pendentes": int((df["Status"] == "Pendente").sum()),
+        "churn": int((df["Status"] == "Churn").sum()),
+        "taxa": len(revertidos) / total * 100 if total else 0,
+        "ticket": df["Ticket"].sum(),
+        "recuperado": revertidos["Ticket"].sum(),
+        "pendente": df.loc[df["Status"] == "Pendente", "Ticket"].sum(),
+        "perdido": df.loc[df["Status"] == "Churn", "Ticket"].sum(),
+    }
 
-    col1, col2, col3, col4 = st.columns(4)
 
-    with col1:
-        st.metric("Total do mês", total_mes)
+def variacao_mensal(atual, anterior, menor_melhor=False, pontos=False, neutra=False):
+    if anterior is None or (not pontos and anterior == 0):
+        return ("Sem base comparável", "neutro")
+    diferenca = atual - anterior if pontos else (atual - anterior) / abs(anterior) * 100
+    seta = "↑" if diferenca > 0 else "↓" if diferenca < 0 else "→"
+    unidade = " p.p." if pontos else "%"
+    cor = "neutro" if neutra or diferenca == 0 else (
+        "verde" if (diferenca < 0 if menor_melhor else diferenca > 0) else "vermelho"
+    )
+    numero = f"{abs(diferenca):.1f}".replace(".", ",")
+    return (f"{seta} {numero}{unidade} vs. mês anterior", cor)
 
-    with col2:
-        st.metric("Total revertido", total_revertido)
 
-    with col3:
-        st.metric("Total pendente", total_pendente)
+def exibir_metricas_gerais(df, df_anterior=None):
+    atual = calcular_resumo_visual(df)
+    anterior = calcular_resumo_visual(df_anterior) if df_anterior is not None and not df_anterior.empty else {}
 
-    with col4:
-        st.metric("Taxa de reversão", f"{taxa_reversao:.1f}%")
+    def delta(chave, **kwargs):
+        return variacao_mensal(atual[chave], anterior.get(chave), **kwargs)
 
-    st.divider()
+    st.subheader("Desempenho da recuperação")
+    colunas = st.columns(4)
+    for coluna, rotulo, chave, cor, opcoes in zip(
+        colunas,
+        ["Total do mês", "Total revertido", "Total pendente", "Taxa de reversão"],
+        ["total", "revertidos", "pendentes", "taxa"],
+        ["azul", "verde", "amarelo", "verde"],
+        [{"menor_melhor": True}, {"neutra": True}, {"menor_melhor": True}, {"pontos": True}],
+    ):
+        with coluna:
+            valor = f'{atual[chave]:.1f}%' if chave == "taxa" else atual[chave]
+            exibir_card_visual(rotulo, valor, cor, delta(chave, **opcoes))
 
-    col5, col6, col7 = st.columns(3)
+    st.subheader("Resultado financeiro")
+    colunas = st.columns(4)
+    for coluna, rotulo, chave, cor, opcoes in zip(
+        colunas,
+        ["Ticket total", "Ticket revertido", "Ticket pendente", "Ticket perdido"],
+        ["ticket", "recuperado", "pendente", "perdido"],
+        ["azul", "verde", "amarelo", "vermelho"],
+        [{"menor_melhor": True}, {"neutra": True}, {"menor_melhor": True}, {"menor_melhor": True}],
+    ):
+        with coluna:
+            exibir_card_visual(rotulo, formatar_reais(atual[chave]), cor, delta(chave, **opcoes))
 
-    with col5:
-        st.metric("Ticket total", formatar_reais(ticket_total))
-
-    with col6:
-        st.metric("Ticket revertido", formatar_reais(ticket_revertido))
-
-    with col7:
-        st.metric("Ticket pendente", formatar_reais(ticket_pendente))
-
-    if total_churn > 0:
-        st.divider()
-
-        col8, col9 = st.columns(2)
-
-        with col8:
-            st.metric("Churn", total_churn)
-
-        with col9:
-            st.metric("Ticket perdido", formatar_reais(ticket_perdido))
+    exibir_card_visual("Churn", atual["churn"], "vermelho", delta("churn", menor_melhor=True))
+    st.caption("Comparativo por mês de vencimento, com a situação atual dos cards. "
+               "Meses recentes podem ainda estar em recuperação; variações não representam necessariamente desempenho final.")
 
 
 def exibir_metricas_faixa_vencimento(df):
@@ -304,6 +347,12 @@ def exibir_metricas_fase_pagamento(df):
         )
         .reset_index()
         .sort_values("Quantidade", ascending=False)
+    )
+
+    st.bar_chart(
+        resumo_fase.set_index("Fase antes de pagar")["Quantidade"],
+        color="#34D399",
+        height=220,
     )
 
     resumo_fase["Ticket revertido"] = resumo_fase["Ticket_revertido"].apply(formatar_reais)
@@ -421,13 +470,13 @@ def exibir_inadimplencia():
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Total de cards", total_cards)
+        exibir_card_visual("Total de cards", total_cards, "azul")
 
     with col2:
-        st.metric("Cards contabilizados", cards_contabilizados)
+        exibir_card_visual("Cards contabilizados", cards_contabilizados, "neutro")
 
     with col3:
-        st.metric("Churn - Aviso prévio não pago", cards_aviso_previo)
+        exibir_card_visual("Churn - Aviso prévio não pago", cards_aviso_previo, "neutro")
 
     st.caption("Referência: data de vencimento no mês selecionado.")
 
@@ -435,14 +484,18 @@ def exibir_inadimplencia():
         st.info("Todos os cards do período estão na fase de aviso prévio não pago; não há cards contabilizados nos demais indicadores.")
         return
 
-    st.divider()
-    exibir_metricas_gerais(df)
+    mes_anterior = mes - 1 if mes > 1 else 12
+    ano_anterior = ano if mes > 1 else ano - 1
+    df_anterior = preparar_dados_cards(cards, mes_anterior, ano_anterior)
+    if not df_anterior.empty:
+        df_anterior = df_anterior[
+            df_anterior["Fase atual"] != FASE_CHURN_AVISO_PREVIO
+        ].copy()
 
-    st.divider()
+    exibir_metricas_gerais(df, df_anterior)
+
     exibir_metricas_faixa_vencimento(df)
 
-    st.divider()
     exibir_metricas_fase_pagamento(df)
 
-    st.divider()
     exibir_metricas_porte(df)
