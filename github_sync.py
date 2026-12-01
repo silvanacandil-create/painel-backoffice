@@ -25,8 +25,10 @@ def _token():
     return str(valor).strip()
 
 
-def executar_sincronizacao(timeout_segundos=180):
+def executar_sincronizacao(timeout_segundos=180, completa=False, confirmar_ids=None):
     """Solicita execucao e espera a run com identificador unico terminar."""
+    if completa:
+        timeout_segundos = max(timeout_segundos, 420)
     requisicao_id = str(uuid.uuid4())
     inicio = datetime.now(timezone.utc)
     cabecalhos = {
@@ -38,7 +40,7 @@ def executar_sincronizacao(timeout_segundos=180):
         resp = sessao.post(
             f"{API}/actions/workflows/{WORKFLOW}/dispatches",
             headers=cabecalhos,
-            json={"ref": "main", "inputs": {"request_id": requisicao_id}},
+            json={"ref": "main", "inputs": {"request_id": requisicao_id, "completa": str(completa).lower(), "confirmar_ids": ",".join(confirmar_ids or [])}},
             timeout=25,
         )
         if resp.status_code not in (204, 200):
