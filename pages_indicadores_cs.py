@@ -398,7 +398,7 @@ def exibir_indicadores_cs():
         )
     with linha2[1]:
         filtro_squad = st.multiselect(
-            "Squad", list(SQUADS.keys()), default=list(SQUADS.keys())
+            "Squad", [*SQUADS, "Não classificado"], default=[*SQUADS, "Não classificado"]
         )
     with linha2[2]:
         portes_disponiveis = [p for p in ORDEM_PORTES if p in set(df["Porte"])]
@@ -475,7 +475,7 @@ def exibir_indicadores_cs():
     tabelas_squads = {}
     tabelas_portes = {}
 
-    squads_exibidos = filtro_squad or list(SQUADS.keys())
+    squads_exibidos = [s for s in (filtro_squad or list(SQUADS)) if s in SQUADS]
     for squad in squads_exibidos:
         tabela_squad = montar_tabela_squad(df_filtrado, squad, meses_selecionados)
         tabelas_squads[squad] = tabela_squad
@@ -494,6 +494,12 @@ def exibir_indicadores_cs():
                 tabelas_portes[porte] = tabela_porte
                 st.markdown(f"##### {porte}")
                 st.dataframe(estilizar_tabela_cs(tabela_porte, meses_selecionados, ano, hoje, meses_com_dados), use_container_width=True)
+
+    sem_squad = df_filtrado[df_filtrado["Squad"] == "Não classificado"]
+    if not sem_squad.empty:
+        with st.expander(f"Não classificado ({len(sem_squad)} cards)", expanded=True):
+            st.warning("Cards com porte ausente ou fora da classificação. Incluídos nos totais gerais, mas não nas médias dos squads.")
+            st.dataframe(sem_squad[["Card", "Porte", "Vencimento", "Status", "Ticket", "URL"]], use_container_width=True, hide_index=True)
 
     excel = gerar_excel(
         df_filtrado=df_filtrado,
