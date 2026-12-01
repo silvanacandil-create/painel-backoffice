@@ -18,7 +18,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install requests
-      - name: Comparar IDs sem modificar o banco
+      - name: Sincronizar cards novos e alterados
+        env:
+          PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
+          PIPEFY_PIPE_ID: ${{ secrets.PIPEFY_PIPE_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python sincronizacao_pipefy_supabase.py
+      - name: Reconciliar IDs e aplicar regra de seis dias
         env:
           PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
           PIPEFY_PIPE_ID: ${{ secrets.PIPEFY_PIPE_ID }}
