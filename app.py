@@ -230,6 +230,28 @@ if "mes_offset" not in st.session_state:
 
 st.sidebar.markdown(
     """<style>
+    [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+        padding-top: 1rem;
+        padding-bottom: 1rem;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+        gap: 0.35rem;
+    }
+    [data-testid="stSidebar"] h1 {
+        font-size: 1.4rem;
+        padding: 0;
+        margin: 0;
+    }
+    [data-testid="stSidebar"] button {
+        min-height: 2rem;
+        padding: 0.2rem 0.5rem;
+    }
+    [data-testid="stSidebar"] button p {
+        font-size: 0.875rem;
+    }
+    [data-testid="stSidebar"] hr {
+        margin: 0.4rem 0;
+    }
     [data-testid="stSidebar"] button[kind="primary"] {
         background-color: #193D32;
         border-color: #34D399;
@@ -266,10 +288,8 @@ def botao_menu(rotulo, destino):
 
 st.sidebar.caption("VISÃO EXECUTIVA")
 botao_menu("📊 Dashboard", "Dashboard")
-st.sidebar.divider()
 st.sidebar.caption("FINANCEIRO")
 botao_menu("💰 Fluxo de Caixa", "Fluxo de Caixa")
-st.sidebar.divider()
 st.sidebar.caption("INADIMPLÊNCIA")
 botao_menu("📅 Visão Mensal", "Inadimplência Mensal")
 botao_menu("📈 Visão Anual", "Inadimplência Anual")
