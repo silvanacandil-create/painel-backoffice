@@ -550,16 +550,30 @@ def exibir_evolucao_pendencias(cards, mes, ano, versao, chave='mensal'):
     df, ambiguos, invalidos = calcular_evolucao_pendencias(cards, mes, ano, versao, hoje)
     if df.empty:
         return
-    st.markdown('**Evolução das pendências**')
-    modo = st.radio('Saldo de pendências por', ['Quantidade', 'Valor (R$)'], horizontal=True, key=f'pendencias_{chave}')
+    st.markdown('**Evolução das pendências e reversões**')
+    modo = st.radio('Exibir por', ['Quantidade', 'Valor (R$)'], horizontal=True, key=f'pendencias_{chave}')
     campo = 'Cards' if modo == 'Quantidade' else 'Ticket'
+    semanal, _ = calcular_desempenho_semanal(cards, mes, ano, versao, hoje)
+    # Alinhar pelo inicio da semana: a semana atual pode estar parcial.
     df = df.copy()
-    df['Rotulo'] = df[campo].map(lambda v: str(int(v)) if campo == 'Cards' else formatar_reais(v))
-    base = alt.Chart(df).encode(x=alt.X('Semana:N', sort=df['Semana'].tolist(), axis=alt.Axis(title=None, labelAngle=0)), y=alt.Y(f'{campo}:Q', title='Cards' if campo == 'Cards' else 'R$', scale=alt.Scale(domainMin=0)), tooltip=[alt.Tooltip('Semana:N'), alt.Tooltip('Rotulo:N', title='Saldo pendente')])
-    area = base.mark_area(color='#FBBF24', opacity=0.09)
-    linha = base.mark_line(color='#FBBF24', strokeWidth=2.5, point=alt.OverlayMarkDef(color='#FBBF24', filled=True, size=65))
-    texto = base.mark_text(color='#FBBF24', dy=-13, fontSize=12).encode(text='Rotulo:N')
-    st.altair_chart((area + linha + texto).properties(height=240, padding={'top': 22, 'bottom': 5, 'left': 5, 'right': 5}), use_container_width=True)
+    df['InicioSemana'] = df['Semana'].str.split(' a ').str[0]
+    semanal = semanal.copy()
+    semanal['InicioSemana'] = semanal['Semana'].str.split(' a ').str[0]
+    recuperacao = 'Recuperados' if campo == 'Cards' else 'Valor recuperado'
+    df = df.merge(semanal[['InicioSemana', recuperacao]], on='InicioSemana', how='left')
+    df[recuperacao] = df[recuperacao].fillna(0)
+    ordem = df['Semana'].tolist()
+    dados = df[['Semana', campo, recuperacao]].rename(columns={campo: 'Saldo pendente', recuperacao: 'Recuperações na semana'}).melt(id_vars='Semana', var_name='Indicador', value_name='Valor')
+    dados['Rotulo'] = dados['Valor'].map(lambda v: str(int(v)) if campo == 'Cards' else formatar_reais(v))
+    cores = alt.Scale(domain=['Saldo pendente', 'Recuperações na semana'], range=['#FBBF24', '#34D399'])
+    base = alt.Chart(dados).encode(x=alt.X('Semana:N', sort=ordem, axis=alt.Axis(title=None, labelAngle=0)), y=alt.Y('Valor:Q', title='Cards' if campo == 'Cards' else 'R$', scale=alt.Scale(domainMin=0)), tooltip=[alt.Tooltip('Semana:N'), alt.Tooltip('Indicador:N'), alt.Tooltip('Rotulo:N', title='Valor')])
+    area = base.transform_filter(alt.datum.Indicador == 'Saldo pendente').mark_area(color='#FBBF24', opacity=0.09)
+    linha = base.mark_line(strokeWidth=2.5, point=alt.OverlayMarkDef(filled=True, size=65)).encode(color=alt.Color('Indicador:N', scale=cores, legend=alt.Legend(title=None, orient='bottom')))
+    texto = base.mark_text(fontSize=12).encode(text='Rotulo:N', color=alt.Color('Indicador:N', scale=cores, legend=None))
+    amarelo = texto.transform_filter(alt.datum.Indicador == 'Saldo pendente').mark_text(dy=-13, fontSize=12)
+    verde = texto.transform_filter(alt.datum.Indicador == 'Recuperações na semana').mark_text(dy=15, fontSize=12)
+    st.altair_chart((area + linha + amarelo + verde).properties(height=240, padding={'top': 22, 'bottom': 18, 'left': 5, 'right': 5}), use_container_width=True)
+    st.caption('A linha verde mostra recuperações realizadas em cada semana, não o acumulado, considerando cards atualmente na fase Pagou.')
     st.caption('Saldo estimado ao fim de cada semana, incluindo meses anteriores. Semana atual até hoje, conforme a última sincronização. Valores usam o ticket atual; cards excluídos e aviso prévio não pago não entram. O histórico agregado não registra todas as passagens intermediárias.')
     if ambiguos or invalidos:
         st.caption(f'Na base até o período: {ambiguos} card(s) com múltiplas entradas em fases de encerramento e {invalidos} sem data de criação válida. Saldos históricos podem divergir do saldo real da época.')
