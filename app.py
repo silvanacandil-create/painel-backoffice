@@ -146,69 +146,74 @@ if not st.session_state.autenticado:
         st.session_state.usuario_logado = usuario_cookie
 
 
+area_login = st.empty()
+
 if not st.session_state.autenticado:
-    col1, col2, col3 = st.columns([2, 1, 2])
+    with area_login.container():
+        col1, col2, col3 = st.columns([2, 1, 2])
 
-    with col2:
-        st.markdown(
-            "<br><br>",
-            unsafe_allow_html=True,
-        )
-
-        st.title("🔐 Painel Backoffice")
-
-        st.caption(
-            "A validação será solicitada uma vez "
-            "por dia neste navegador."
-        )
-
-        with st.form("login_form"):
-            usuario = st.text_input(
-                "Usuário",
-                placeholder="Digite seu usuário",
+        with col2:
+            st.markdown(
+                "<br><br>",
+                unsafe_allow_html=True,
             )
 
-            senha = st.text_input(
-                "Senha",
-                type="password",
-                placeholder="Digite sua senha",
+            st.title("🔐 Painel Backoffice")
+
+            st.caption(
+                "A validação será solicitada uma vez "
+                "por dia neste navegador."
             )
 
-            entrar = st.form_submit_button(
-                "Entrar",
-                width="stretch",
-            )
+            with st.form("login_form"):
+                usuario = st.text_input(
+                    "Usuário",
+                    placeholder="Digite seu usuário",
+                )
 
-            if entrar:
-                usuario = usuario.strip()
+                senha = st.text_input(
+                    "Senha",
+                    type="password",
+                    placeholder="Digite sua senha",
+                )
 
-                if usuario in USUARIOS and hmac.compare_digest(
-                    str(senha),
-                    str(USUARIOS[usuario]),
-                ):
-                    token = _criar_token_login(usuario)
+                entrar = st.form_submit_button(
+                    "Entrar",
+                    width="stretch",
+                )
 
-                    controlador_cookies.set(
-                        NOME_COOKIE_LOGIN,
-                        token,
-                        max_age=_segundos_ate_fim_do_dia(),
-                        same_site="strict",
-                        secure=True,
-                    )
+                if entrar:
+                    usuario = usuario.strip()
 
-                    st.session_state.autenticado = True
-                    st.session_state.usuario_logado = usuario
+                    if usuario in USUARIOS and hmac.compare_digest(
+                        str(senha),
+                        str(USUARIOS[usuario]),
+                    ):
+                        token = _criar_token_login(usuario)
 
-                    time.sleep(0.5)
-                    st.rerun()
+                        controlador_cookies.set(
+                            NOME_COOKIE_LOGIN,
+                            token,
+                            max_age=_segundos_ate_fim_do_dia(),
+                            same_site="strict",
+                            secure=True,
+                        )
 
-                else:
-                    st.error(
-                        "Usuário ou senha incorretos."
-                    )
+                        st.session_state.autenticado = True
+                        st.session_state.usuario_logado = usuario
+
+                        area_login.empty()
+                        time.sleep(0.5)
+                        st.rerun()
+
+                    else:
+                        st.error(
+                            "Usuário ou senha incorretos."
+                        )
 
     st.stop()
 
+area_login.empty()
 
 if "ultima_atualizacao" not in st.session_state:
     st.session_state.ultima_atualizacao = (
@@ -396,7 +401,8 @@ if not apresentando:
 
 
 if pagina == "Dashboard":
-    exibir_dashboard()
+    with st.spinner("Preparando os indicadores financeiros..."):
+        exibir_dashboard()
 
 elif pagina == "Fluxo de Caixa":
     render()
