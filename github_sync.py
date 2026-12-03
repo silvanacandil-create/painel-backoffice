@@ -27,6 +27,8 @@ def _token():
 
 def executar_sincronizacao(timeout_segundos=180, completa=False, confirmar_ids=None):
     """Solicita execucao e espera a run com identificador unico terminar."""
+    # Parametro legado mantido ate a atualizacao do app.py.
+    # A reconciliacao agora desativa ausencias automaticamente.
     if completa:
         timeout_segundos = max(timeout_segundos, 420)
     requisicao_id = str(uuid.uuid4())
@@ -40,7 +42,7 @@ def executar_sincronizacao(timeout_segundos=180, completa=False, confirmar_ids=N
         resp = sessao.post(
             f"{API}/actions/workflows/{WORKFLOW}/dispatches",
             headers=cabecalhos,
-            json={"ref": "main", "inputs": {"request_id": requisicao_id, "completa": str(completa).lower(), "confirmar_ids": ",".join(confirmar_ids or [])}},
+            json={"ref": "main", "inputs": {"request_id": requisicao_id, "completa": str(completa).lower(), "confirmar_ids": ""}},
             timeout=25,
         )
         if resp.status_code not in (204, 200):
