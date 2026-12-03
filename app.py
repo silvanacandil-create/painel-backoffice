@@ -349,10 +349,10 @@ with col_apresentacao:
         use_container_width=True,
     )
 
-def atualizar_painel(completa=False, confirmar_ids=None):
+def atualizar_painel(completa=False):
     with st.spinner("Executando atualização pelo GitHub Actions..."):
         try:
-            executar_sincronizacao(completa=completa, confirmar_ids=confirmar_ids)
+            executar_sincronizacao(completa=completa)
         except Exception as erro:
             st.error(f"Não foi possível confirmar a atualização: {erro}")
             return False
@@ -372,32 +372,13 @@ if not apresentando:
     with col_completa:
         if st.button("🔄 Atualização completa"):
             if atualizar_painel(completa=True):
-                st.session_state.conferir_ausentes = True
                 st.session_state.mensagem_sincronizacao = True
                 st.rerun()
     with col_horario:
         st.caption("Última atualização: " + st.session_state.ultima_atualizacao.strftime("%d/%m/%Y %H:%M:%S"))
+    st.session_state.pop("conferir_ausentes", None)
     if st.session_state.pop("mensagem_sincronizacao", None):
         st.success("Atualização concluída e indicadores recarregados.")
-    if st.session_state.get("conferir_ausentes"):
-        cards = buscar_cards_pipefy(st.secrets["PIPEFY_TOKEN"], st.secrets["PIPEFY_PIPE_ID"])
-        pendentes = {str(c["node"]["id"]): c["node"] for c in cards
-                     if c["node"].get("ativo_no_pipefy") is not False and c["node"].get("primeira_ausencia_em")}
-        if pendentes:
-            with st.expander("Confirmar exclusões encontradas", expanded=True):
-                st.warning("Selecione somente cards cuja exclusão você confirmou no Pipefy. Os demais seguem a regra de seis dias.")
-                selecionados = st.multiselect("Cards ausentes", list(pendentes), format_func=lambda i: f"{pendentes[i].get('title')} — ID {i}")
-                if st.button("Confirmar desativação", disabled=not selecionados):
-                    if atualizar_painel(completa=True, confirmar_ids=selecionados):
-                        st.session_state.conferir_ausentes = False
-                        st.session_state.mensagem_sincronizacao = True
-                        st.rerun()
-                if st.button("Fechar conferência"):
-                    st.session_state.conferir_ausentes = False
-                    st.rerun()
-        else:
-            st.info("Nenhuma ausência pendente de confirmação.")
-            st.session_state.conferir_ausentes = False
 
 
 if pagina == "Dashboard":
