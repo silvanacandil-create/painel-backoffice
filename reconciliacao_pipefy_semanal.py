@@ -4,7 +4,7 @@ Requer PIPEFY_TOKEN, PIPEFY_PIPE_ID, SUPABASE_URL, SUPABASE_KEY.
 import argparse
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import requests
 from reconciliacao_pipefy_simulacao import buscar_ids_pipefy, request
@@ -64,48 +64,30 @@ def main():
     novos = ids_pipefy - ids_supabase
     print(f'Pipefy={len(ids_pipefy)} Supabase={len(registros)} Ausentes={len(ausentes)} Novos={len(novos)}')
     # Fail-closed: grandes divergencias podem sinalizar falha de visibilidade.
-    if len(ausentes) > max(20, int(len(registros) * 0.02)):
+    if sum(registros[i].get('ativo_no_pipefy') is not False for i in ausentes) > max(20, int(sum(r.get('ativo_no_pipefy') is not False for r in registros.values()) * 0.02)):
         raise RuntimeError('Divergencia excessiva (>20 IDs ou >2%): revisao manual necessaria')
     if novos:
         raise RuntimeError('Ha IDs no Pipefy ausentes no Supabase. Execute sincronizacao incremental antes de reconciliar.')
 
     if confirmados - ausentes:
         raise RuntimeError("Algum ID confirmado voltou ao Pipefy ou nao existe no banco. Refaça a conferência.")
-    primeira = []
-    segunda = []
-    restaurados = []
-    presentes = []
-    for identificador, registro in registros.items():
-        if identificador in ids_pipefy:
-            presentes.append(identificador)
-            if registro.get('ativo_no_pipefy') is False or registro.get('primeira_ausencia_em'):
-                restaurados.append(identificador)
-            continue
-        data = registro.get('primeira_ausencia_em')
-        if not data:
-            primeira.append(identificador)
-        else:
-            instante = datetime.fromisoformat(data.replace('Z', '+00:00'))
-            if agora - instante >= timedelta(days=6):
-                segunda.append(identificador)
-            else:
-                primeira.append(identificador)
-
-    print(f'Primeira ausencia/aguardando prazo={len(primeira)}; Confirmados apos 6 dias={len(segunda)}; Restauracoes={len(restaurados)}')
-    print('Exemplos ausentes:', ', '.join(sorted(ausentes)[:10]) or 'nenhum')
+    desativar = sorted(i for i in ausentes if registros[i].get('ativo_no_pipefy') is not False)
+    ja_inativos = ausentes - set(desativar)
+    restaurados = sorted(i for i in ids_pipefy if registros[i].get('ativo_no_pipefy') is False or registros[i].get('primeira_ausencia_em'))
+    print(f'Novas desativacoes={len(desativar)}; Ja inativos={len(ja_inativos)}; Restauracoes={len(restaurados)}')
+    print('Exemplos novas desativacoes:', ', '.join(desativar[:10]) or 'nenhum')
     if not args.aplicar:
         print('SIMULACAO: nenhum registro alterado.')
         return
 
     # Presenca e avaliada somente depois que TODAS as paginas foram validadas.
     # Nao atualizamos timestamp dos cards presentes sem mudanca para evitar milhares de PATCHes.
-    for identificador in sorted(ausentes):
+    for identificador in desativar:
         registro = registros[identificador]
-        campos = {'ultima_verificacao_em': agora.isoformat()}
+        campos = {'ultima_verificacao_em': agora.isoformat(),
+                  'ativo_no_pipefy': False}
         if not registro.get('primeira_ausencia_em'):
             campos['primeira_ausencia_em'] = agora.isoformat()
-        if identificador in segunda or identificador in confirmados:
-            campos['ativo_no_pipefy'] = False
         atualizar(identificador, campos)
     for identificador in restaurados:
         atualizar(identificador, {'ativo_no_pipefy': True,
