@@ -25,7 +25,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: python sincronizacao_pipefy_supabase.py
-      - name: Reconciliar IDs e aplicar regra de seis dias
+      - name: Reconciliar IDs e desativar cards ausentes
         env:
           PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
           PIPEFY_PIPE_ID: ${{ secrets.PIPEFY_PIPE_ID }}
